@@ -1,0 +1,33 @@
+KOTOBA POUR FIREFOX – sous-titres japonais interactifs (usage personnel)
+=======================================================================
+Firefox 140 ou plus récent.
+
+Tout fonctionne comme sur Chrome (sous-titres cliquables, furigana, dictionnaire, cartes,
+révisions, Anki), SAUF la transcription automatique 🎙 : Firefox ne permet pas encore
+à une extension de transcrire le son d'une vidéo. Sur Firefox, il faut donc des
+sous-titres japonais (ceux du site, ou un fichier .srt/.vtt/.ass via le bouton 📄
+qui apparaît en survolant les sous-titres de la vidéo).
+
+FIREFOX N'ACCEPTE QUE LES EXTENSIONS SIGNÉES. Trois façons de l'installer :
+
+1) ESSAI IMMÉDIAT (disparaît quand tu fermes Firefox)
+   - Tape about:debugging#/runtime/this-firefox dans la barre d'adresse
+   - « Charger un module complémentaire temporaire… » → choisis kotoba-firefox.xpi
+
+2) INSTALLATION DÉFINITIVE (gratuit, 10 minutes, reste privé)
+   - Crée un compte sur https://addons.mozilla.org/developers/
+   - « Soumettre un nouveau module » → choisis « Sur votre propre site »
+     (l'extension n'est PAS publiée, elle est seulement signée pour toi)
+   - Envoie kotoba-firefox.zip et réponds aux questions (pas de code source à fournir :
+     rien n'est minifié à part la bibliothèque kuromoji, inchangée)
+   - La signature est en général automatique en quelques minutes ; télécharge le
+     fichier .xpi signé et ouvre-le avec Firefox → « Ajouter ».
+
+3) FIREFOX DEVELOPER EDITION ou NIGHTLY
+   - about:config → xpinstall.signatures.required → false
+   - Glisse kotoba-firefox.xpi dans la fenêtre de Firefox → « Ajouter ».
+
+Si l'icône Kotoba indique qu'elle a besoin d'un accord pour lire les sites, clique sur
+« Autoriser Kotoba sur tous les sites ».
+Raccourcis : Maj+R rejouer la phrase · Maj+F furigana · Maj+H masquer.
+Crédits : JMdict © EDRDG (CC BY-SA 4.0) · kuromoji.js (Apache 2.0) / IPADIC.

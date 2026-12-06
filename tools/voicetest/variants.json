@@ -1,0 +1,10 @@
+{
+ "ancien": {"old": true},
+ "brut":   {"rn": false, "opts": {"center": false, "gate": false}},
+ "rn100":  {"opts": {"center": false, "wet": 1, "gate": false}},
+ "rn70":   {"opts": {"center": false, "wet": 0.7, "gate": false}},
+ "doux":   {"opts": {"center": false, "wet": 0.7, "gate": true, "gateFloor": 0.35}},
+ "doux_c": {"opts": {"center": true, "centerFloor": 0.5, "wet": 0.7, "gate": true, "gateFloor": 0.35}},
+ "fort":   {"opts": {"center": true, "centerFloor": 0.3, "wet": 1, "gate": true, "gateFloor": 0.2}},
+ "rn100g": {"opts": {"center": false, "wet": 1, "gate": true, "gateFloor": 0.3}}
+}

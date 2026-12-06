@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Kotoba – Révisions</title>
+<link rel="icon" href="icons/48.png">
+<style>
+  :root { --bg: #0b1120; --card: #111827; --line: #1f2937; --tx: #e5e7eb; --mu: #94a3b8; --ac: #2563eb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--tx); font: 15px system-ui, "Noto Sans JP", sans-serif; }
+  nav { display: flex; gap: 4px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--line); background: #0f172a; position: sticky; top: 0; z-index: 2; }
+  nav h1 { font-size: 18px; margin: 0 24px 0 0; } nav h1 span { color: #60a5fa; }
+  nav a { color: var(--mu); text-decoration: none; padding: 7px 12px; border-radius: 8px; }
+  nav a.on, nav a:hover { background: #1e293b; color: var(--tx); }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 20px 80px; }
+  .tab { display: none; } .tab.on { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+  .jp { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; }
+  .sentence { font-size: 26px; line-height: 1.8; text-align: center; }
+  .sentence b { color: #fbbf24; }
+  .word { font-size: 44px; text-align: center; margin: 8px 0; } .word rt { font-size: .4em; color: var(--mu); }
+  .meaning { text-align: center; font-size: 18px; color: #cbd5e1; }
+  .shot { display: block; max-width: 100%; max-height: 260px; margin: 18px auto 0; border-radius: 10px; }
+  .src { text-align: center; margin-top: 12px; font-size: 13px; } .src a { color: #93c5fd; }
+  .grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 22px; }
+  button { cursor: pointer; border: 0; border-radius: 10px; padding: 11px 14px; font: inherit; background: #1e293b; color: var(--tx); }
+  button:hover { filter: brightness(1.2); }
+  .grades button small { display: block; color: var(--mu); font-size: 12px; margin-top: 2px; }
+  .g0 { background: #7f1d1d; } .g1 { background: #78350f; } .g2 { background: #14532d; } .g3 { background: #1e3a8a; }
+  .primary { background: var(--ac); color: #fff; font-weight: 600; }
+  .big { width: 100%; margin-top: 22px; padding: 14px; }
+  .muted { color: var(--mu); }
+  .stats { display: flex; gap: 12px; margin-bottom: 18px; } .stats div { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; } .stats b { display: block; font-size: 24px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--mu); font-weight: 500; }
+  td .jp { font-size: 17px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  input[type=text], input[type=password], input[type=search], select, textarea { background: #0f172a; border: 1px solid #334155; color: var(--tx); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  textarea { width: 100%; min-height: 120px; }
+  label.f { display: block; margin: 14px 0 4px; color: var(--mu); font-size: 13px; }
+  .x { background: transparent; color: #f87171; padding: 4px 8px; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #1e293b; }
+  .pill.known { background: #14532d; } .pill.learning { background: #78350f; } .pill.ignored { background: #374151; }
+  h2 { font-size: 20px; } h3 { font-size: 16px; margin-top: 26px; }
+  .help li { margin: 6px 0; line-height: 1.5; } kbd { background: #1e293b; border-radius: 4px; padding: 1px 6px; font-size: 13px; }
+  #msg { margin-top: 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .tile b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--tx); font-size: 13px; }
+  .tile small { display: block; color: var(--mu); font-size: 12px; margin-top: 2px; }
+  .chart { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 10px 4px; }
+  .chart svg { display: block; font-family: system-ui, sans-serif; }
+  .chart .bar:hover { filter: brightness(1.2); }
+  .vtip { position: fixed; z-index: 10; pointer-events: none; display: none; background: #0b1120; border: 1px solid #334155; border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  .vtip b { display: block; font-size: 14px; color: #f8fafc; }
+  .vtip span { color: #94a3b8; }
+</style></head>
+<body>
+<nav><h1><span>言葉</span> Kotoba</h1>
+  <a href="#reviser" data-t="reviser">Réviser</a><a href="#cartes" data-t="cartes">Cartes</a><a href="#mots" data-t="mots">Mots</a><a href="#stats" data-t="stats">Statistiques</a><a href="#reglages" data-t="reglages">Réglages</a><a href="#aide" data-t="aide">Aide</a></nav>
+<main>
+  <section class="tab" id="reviser">
+    <div class="stats"><div><b id="sDue">0</b><span class="muted">à réviser</span></div><div><b id="sNew">0</b><span class="muted">nouvelles</span></div><div><b id="sTotal">0</b><span class="muted">cartes</span></div><div><b id="sKnown">0</b><span class="muted">mots connus</span></div></div>
+    <div id="rev"></div>
+  </section>
+
+  <section class="tab" id="cartes">
+    <div class="toolbar"><input type="search" id="qCards" placeholder="Chercher…" style="flex:1"><button id="exportCsv">Exporter CSV</button><button id="ankiSync" class="primary">Envoyer à Anki</button></div>
+    <div id="cardsMsg" class="muted"></div>
+    <table><thead><tr><th>Mot</th><th>Sens</th><th>Phrase</th><th>Prochaine</th><th></th></tr></thead><tbody id="cardsBody"></tbody></table>
+  </section>
+
+  <section class="tab" id="mots">
+    <div class="toolbar"><input type="search" id="qWords" placeholder="Chercher…" style="flex:1"><select id="fWords"><option value="">Tous</option><option value="known">Connus</option><option value="learning">En cours</option><option value="ignored">Ignorés</option></select></div>
+    <table><thead><tr><th>Mot</th><th>Statut</th><th></th></tr></thead><tbody id="wordsBody"></tbody></table>
+    <h3>Importer des mots déjà connus</h3>
+    <p class="muted">Colle une liste de mots (un par ligne, ou séparés par des espaces/virgules), par exemple ta liste JLPT N5, ou un export d'Anki. Ils seront marqués comme connus et ne seront plus soulignés.</p>
+    <textarea id="importWords" class="jp" placeholder="食べる&#10;学校&#10;先生"></textarea>
+    <button id="doImport" class="primary" style="margin-top:8px">Marquer comme connus</button> <span id="importMsg" class="muted"></span>
+  </section>
+
+  <section class="tab" id="stats">
+    <div id="stEmpty" class="muted" style="display:none;margin-bottom:14px">Les statistiques se remplissent au fil de l'utilisation : temps passé sur des vidéos avec sous-titres japonais, mots recherchés, révisions et mots connus.</div>
+    <div class="tiles" id="stTiles"></div>
+    <h3>Mots connus</h3><div class="chart" id="chKnown"></div>
+    <h3>Révisions par jour <span class="muted">(30 derniers jours)</span></h3><div class="chart" id="chReviews"></div>
+    <h3>Temps d'immersion par jour <span class="muted">(vidéos avec sous-titres japonais)</span></h3><div class="chart" id="chWatch"></div>
+    <h3>Révisions prévues <span class="muted">(14 prochains jours)</span></h3><div class="chart" id="chForecast"></div>
+    <h3>Cartes</h3><div class="tiles" id="stCards"></div>
+    <details style="margin-top:22px"><summary class="muted" style="cursor:pointer">Voir les données en tableau</summary>
+      <table style="margin-top:10px"><thead><tr><th>Jour</th><th>Révisions</th><th>Réussite</th><th>Nouvelles cartes</th><th>Immersion</th><th>Recherches</th><th>Mots connus</th></tr></thead><tbody id="stTable"></tbody></table>
+    </details>
+  </section>
+
+  <section class="tab" id="reglages">
+    <h2>Anki (facultatif)</h2>
+    <p class="muted">Installe le module complémentaire <b>AnkiConnect</b> (code 2055492159) dans Anki et laisse Anki ouvert. Kotoba garde ses propres révisions de toute façon.</p>
+    <label class="f">Paquet Anki</label><input type="text" id="ankiDeck">
+    <label class="f">Type de note (vide = Basique)</label><input type="text" id="ankiModel" placeholder="Basic">
+    <label class="f"><input type="checkbox" id="ankiAuto"> Envoyer chaque nouvelle carte à Anki automatiquement</label>
+    <button id="ankiTest">Tester la connexion</button> <span id="ankiMsg" class="muted"></span>
+    <div id="whisperSections">
+    <h2 style="margin-top:34px">Whisper local (gratuit, sur ta carte graphique)</h2>
+    <p class="muted">Transcription précise sans clé ni abonnement : le modèle tourne sur ta carte graphique (WebGPU) et le son reste sur ton ordinateur, sauf si tu gardes l'aperçu rapide de Chrome (il passe par les serveurs de Google). Le modèle se télécharge une seule fois depuis huggingface.co : environ 1,6 Go en « Qualité », 0,7 Go en « Léger ». Il demande plusieurs Go de mémoire graphique ; si le chargement échoue, choisis « Léger ». Ensuite, choisis « Whisper local » dans la fenêtre de l'extension.</p>
+    <label class="f">Modèle</label>
+    <select id="lModel"><option value="onnx-community/whisper-large-v3-turbo">Whisper large-v3-turbo (recommandé)</option><option value="custom">Autre modèle (Hugging Face)…</option></select>
+    <input type="text" id="lModelCustom" placeholder="auteur/nom-du-modèle (au format ONNX)" hidden style="margin-top:6px;width:360px">
+    <label class="f">Qualité</label>
+    <select id="lQuality"><option value="quality">Qualité (≈ 1,6 Go, recommandée)</option><option value="light">Léger (≈ 0,7 Go, un peu moins précis)</option><option value="cpu">Processeur, 8 bits (petits modèles, lent)</option></select>
+    <label class="f"><input type="checkbox" id="lPreview"> Afficher d'abord le texte rapide de Chrome (le son passe par les serveurs de Google) pendant que Whisper prépare la version précise</label>
+    <button id="lGo">Télécharger et tester</button> <button id="lClear" title="Libère l'espace disque utilisé par le modèle">Supprimer le modèle</button> <span id="lMsg" class="muted"></span>
+    <div id="lBar" hidden style="margin-top:8px;height:8px;width:360px;max-width:100%;background:#2a3140;border-radius:4px;overflow:hidden"><div id="lBarFill" style="height:100%;width:0;background:#6aa9ff;transition:width .2s"></div></div>
+    <h2 style="margin-top:34px">Transcription Whisper (OpenAI)</h2>
+    <p class="muted">Pour les vidéos sans sous-titres : bien plus précis que la reconnaissance de Chrome. Les passages parlés sont envoyés à OpenAI (le silence et la musique sans voix ne sont pas envoyés ; environ 0,27 $ par heure de paroles avec gpt-transcribe). Crée une clé sur platform.openai.com et fixe-lui une limite de dépense. <b>Elle est enregistrée en clair dans ce navigateur</b> et n'est pas incluse dans les sauvegardes. Choisis ensuite « Whisper » dans la fenêtre de l'extension.</p>
+    <label class="f">Clé API</label><input type="password" id="wKey" placeholder="sk-…" autocomplete="off" style="width:360px">
+    <label class="f">Modèle</label>
+    <select id="wModel"><option value="gpt-transcribe">gpt-transcribe (recommandé)</option><option value="whisper-1">whisper-1 (supprimé par OpenAI le 26 février 2027)</option><option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe (supprimé le 26 février 2027)</option><option value="custom">Autre (serveur compatible)…</option></select>
+    <input type="text" id="wModelCustom" placeholder="nom du modèle" hidden style="margin-top:6px">
+    <label class="f">Adresse du service (laisse par défaut pour OpenAI)</label><input type="text" id="wUrl">
+    <label class="f"><input type="checkbox" id="wPreview"> Afficher d'abord le texte rapide de Chrome, pendant que Whisper prépare la version précise</label>
+    <button id="wTest">Tester la clé</button> <span id="wMsg" class="muted"></span>
+    </div>
+    <h2 style="margin-top:34px">Révisions</h2>
+    <label class="f">Une carte devient « mot connu » quand son intervalle atteint (jours)</label><input type="text" id="autoKnownDays" style="width:80px">
+    <h2 style="margin-top:34px">Sauvegarde</h2>
+    <button id="backup">Télécharger une sauvegarde</button> <button id="restoreBtn">Restaurer…</button><input type="file" id="restore" accept=".json" hidden>
+    <span id="backupMsg" class="muted"></span>
+  </section>
+
+  <section class="tab help" id="aide">
+    <h2>Bienvenue dans Kotoba 👋</h2>
+    <ol>
+      <li>Ouvre une vidéo (YouTube, Netflix, Prime Video, Disney+, Crunchyroll, sites d'anime, vidéos HTML5…).</li>
+      <li><b>Active les sous-titres japonais dans le lecteur du site.</b> Kotoba les remplace par ses propres sous-titres cliquables. Sur YouTube, les sous-titres générés automatiquement marchent aussi.</li>
+      <li><b>Aucun sous-titre sur la plateforme ?</b> Clique sur l'icône Kotoba → <b>🎙 Transcription automatique</b> : le son est transcrit en direct en japonais (1 à 2 secondes de décalage, nécessite Internet). Le badge « REC » indique qu'elle tourne. L'<b>isolation des voix</b> (activée par défaut) atténue la musique et les bruits avant la transcription ; « Écouter la voix isolée » permet d'entendre ce que reçoit la reconnaissance. Pour plus de précision, choisis le moteur <b>Whisper local</b> (gratuit, sur ta carte graphique ; modèle à télécharger une fois dans Réglages) ou <b>Whisper API</b> (clé OpenAI payante) : Chrome affiche d'abord un aperçu rapide, puis Whisper le remplace par la version précise.</li>
+      <li>Si tu as un fichier de sous-titres (plus précis que la transcription), ou si le site (ou les dessine en image, comme Crunchyroll), clique sur l'icône Kotoba → <b>Charger .srt / .vtt / .ass</b>, ou sur le bouton 📄 sous les sous-titres. Règle le décalage si besoin.</li>
+      <li>Survole un mot : la vidéo se met en pause et la définition s'affiche. <b>＋ Carte</b> crée une carte avec la phrase, l'image et le lien vers le moment de la vidéo. <b>✓ Connu</b> retire le soulignement.</li>
+      <li>Les mots <span style="border-bottom:2px solid #60a5fa">soulignés en bleu</span> sont nouveaux, ceux <span style="color:#fde68a;border-bottom:2px solid #fbbf24">en jaune</span> sont en cours d'apprentissage. Le pourcentage « Compris » sous la phrase indique la part des mots de la vidéo que tu connais.</li>
+      <li>Reviens ici chaque jour pour <b>Réviser</b>.</li>
+    </ol>
+    <h3>Raccourcis pendant la vidéo</h3>
+    <ul><li><kbd>Maj</kbd>+<kbd>R</kbd> rejouer la phrase</li><li><kbd>Maj</kbd>+<kbd>L</kbd> liste des sous-titres (clic sur une phrase pour y aller ; « i+1 » = un seul mot nouveau, idéal pour une carte)</li><li><kbd>Maj</kbd>+<kbd>T</kbd> change le mode des sous-titres : japonais → japonais + français → français seulement (sous-titres traduits en direct, aussi avec la transcription automatique)</li><li><kbd>Maj</kbd>+<kbd>F</kbd> afficher/masquer les furigana</li><li><kbd>Maj</kbd>+<kbd>H</kbd> masquer Kotoba</li></ul>
+    <h3>Sur n'importe quel site</h3>
+    <ul><li>Maintiens <kbd>Maj</kbd> et survole un texte japonais (article, tweet, manga en ligne…) : la définition s'affiche, avec la décomposition des conjugaisons et la fréquence du mot.</li></ul>
+    <h3>Pendant les révisions</h3>
+    <ul><li><kbd>Espace</kbd> montrer la réponse</li><li><kbd>1</kbd> à revoir · <kbd>2</kbd> difficile · <kbd>3</kbd> bien · <kbd>4</kbd> facile</li></ul>
+    <h3>Crédits</h3>
+    <p class="muted">Dictionnaire JMdict © Electronic Dictionary Research and Development Group, licence CC BY-SA 4.0. Suppression du bruit : RNNoise (Xiph, BSD) via rnnoise-wasm (Shiguredo, Apache 2.0). Fréquences : wordfreq (Robyn Speer, Apache 2.0 ; données CC BY-SA 4.0). Découpage du japonais : kuromoji.js (Apache 2.0) avec le dictionnaire IPADIC.</p>
+  </section>
+</main>
+<script src="common.js"></script>
+<script src="stats.js"></script>
+<script src="whisper.js"></script>
+<script src="whisper-local.js"></script>
+<script src="review.js"></script>
+</body></html>

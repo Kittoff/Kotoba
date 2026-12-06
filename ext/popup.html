@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  body { width: 320px; margin: 0; font: 13px system-ui, sans-serif; background: #0f172a; color: #e2e8f0; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: #111827; border-bottom: 1px solid #1f2937; }
+  h1 { font-size: 16px; margin: 0; } h1 span { color: #60a5fa; }
+  section { padding: 10px 14px; border-bottom: 1px solid #1f2937; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; gap: 8px; }
+  .muted { color: #94a3b8; font-size: 12px; }
+  button { cursor: pointer; border: 0; border-radius: 7px; padding: 7px 10px; background: #1e293b; color: #e2e8f0; font: inherit; }
+  button:hover { background: #334155; }
+  button.primary { background: #2563eb; color: #fff; width: 100%; padding: 9px; font-weight: 600; }
+  button.primary:hover { background: #1d4ed8; }
+  input[type=range] { width: 130px; }
+  select { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px; padding: 5px 6px; font: inherit; }
+  .switch { position: relative; width: 36px; height: 20px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: #334155; border-radius: 99px; transition: .2s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: #2563eb; }
+  .switch input:checked + span::before { transform: translateX(16px); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+  .stats div { background: #1e293b; border-radius: 8px; padding: 6px 0; }
+  .stats b { display: block; font-size: 17px; }
+  #src { font-size: 12px; } #src b { color: #a7f3d0; }
+  .off #src b { color: #fca5a5; }
+  button.live.on { background: #b91c1c; color: #fff; }
+  .btns { display: flex; gap: 6px; } .btns button { flex: 1; } .btns #clear { flex: none; width: 38px; }
+</style></head>
+<body>
+<header><h1><span>言葉</span> Kotoba</h1>
+  <label class="switch" title="Activer / désactiver"><input type="checkbox" id="enabled"><span></span></label></header>
+
+<section>
+  <div id="src" class="muted">Recherche d'une vidéo…</div>
+  <button id="live" class="live" style="width:100%;margin-top:8px">🎙 Transcription automatique (sans sous-titres)</button>
+  <div id="liveMsg" class="muted" style="margin-top:4px"></div>
+  <div class="row" id="isoRow"><span>Isolation des voix (anti-bruit)</span><select id="voiceLevel" title="Douce : voix naturelle, bruit un peu réduit. Forte : plus de bruit retiré, voix plus artificielle."><option value="off">Désactivée</option><option value="doux">Douce</option><option value="fort">Forte</option></select></div>
+  <div class="row" id="engineRow"><span>Moteur de transcription</span><select id="engine" title="Chrome : gratuit, instantané. Whisper local : précis et gratuit, tourne sur ta carte graphique (modèle à télécharger dans Réglages). Whisper API : précis, clé OpenAI payante (Réglages)."><option value="chrome">Chrome (gratuit)</option><option value="local">Whisper local (gratuit, carte graphique)</option><option value="whisper">Whisper API (OpenAI, payant)</option></select></div>
+  <div id="whisperInfo" class="muted" style="display:none"></div>
+  <div class="row" id="monRow" style="display:none"><span>Écouter la voix isolée <span class="muted" id="vad"></span></span><label class="switch"><input type="checkbox" id="monitor"><span></span></label></div>
+  <div class="btns" style="margin-top:8px">
+    <button id="file">📄 Charger .srt / .vtt / .ass</button>
+    <button id="clear" title="Revenir aux sous-titres du site">✕</button>
+  </div>
+  <input type="file" id="fileInput" accept=".srt,.vtt,.ass,.ssa,.txt" hidden>
+  <div class="row" id="offsetRow"><span>Décalage du fichier</span>
+    <span><button id="minus">−0,5 s</button> <b id="offset">0 s</b> <button id="plus">+0,5 s</button></span></div>
+</section>
+
+<section>
+  <div class="row"><span>Furigana</span><label class="switch"><input type="checkbox" id="furigana"><span></span></label></div>
+  <div class="row"><span>Furigana sur les mots connus</span><label class="switch"><input type="checkbox" id="furiganaKnown"><span></span></label></div>
+  <div class="row"><span>Pause au survol d'un mot</span><label class="switch"><input type="checkbox" id="pauseOnHover"><span></span></label></div>
+  <div class="row"><span>Souligner les mots nouveaux</span><label class="switch"><input type="checkbox" id="colorNew"><span></span></label></div>
+  <div class="row"><span>Liste des sous-titres <span class="muted">Maj+L</span></span><label class="switch"><input type="checkbox" id="sidebar"><span></span></label></div>
+  <div class="row"><span>Sous-titres <span class="muted">Maj+T</span></span>
+    <select id="mode"><option value="ja">Japonais</option><option value="both">Japonais + français</option><option value="fr">Français seulement</option></select></div>
+  <div class="row"><span>… floutée jusqu'au survol</span><label class="switch"><input type="checkbox" id="dualBlur"><span></span></label></div>
+  <div class="row"><button id="trTest" style="padding:4px 8px;font-size:12px">Tester la traduction</button><span id="trTestMsg" class="muted" style="flex:1;text-align:right"></span></div>
+  <div id="trModel" class="muted" style="display:none;margin:4px 0 8px"></div>
+  <div class="row"><span>Maj + survol sur tout le web</span><label class="switch"><input type="checkbox" id="webLookup"><span></span></label></div>
+  <div class="row"><span>Taille du texte</span><input type="range" id="fontSize" min="16" max="56"></div>
+  <div class="row"><span>Hauteur</span><input type="range" id="position" min="0" max="60"></div>
+</section>
+
+<section>
+  <div class="stats">
+    <div><b id="due">0</b><span class="muted">à réviser</span></div>
+    <div><b id="ncards">0</b><span class="muted">cartes</span></div>
+    <div><b id="nknown">0</b><span class="muted">mots connus</span></div>
+  </div>
+  <div style="margin-top:10px"><button class="primary" id="review">Réviser mes cartes</button></div>
+  <div class="btns" style="margin-top:6px"><button id="stats">📊 Statistiques</button></div>
+  <p class="muted" style="margin:8px 0 0">Raccourcis : Maj+R rejouer · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+H masquer · Maj+survol : définition sur n'importe quelle page</p>
+</section>
+<script src="common.js"></script>
+<script src="popup.js"></script>
+</body></html>

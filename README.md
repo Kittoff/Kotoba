@@ -1,0 +1,48 @@
+# Kotoba 言葉
+
+Extension Chrome (Manifest V3) pour apprendre le japonais avec des vidéos, dans l'esprit de Migaku.
+Usage personnel.
+
+## Fonctions
+
+- Sous-titres japonais cliquables sur toutes les vidéos : furigana, définitions (JMdict), analyse des conjugaisons, fréquence des mots.
+- Sous-titres français ou doubles, avec traduction floutée jusqu'au survol (option).
+- Cartes de révision à répétition espacée intégrées, export vers Anki (AnkiConnect), statistiques.
+- Lecture sur tout le web : Maj + survol d'un texte japonais.
+- Vidéo sans sous-titres : transcription automatique du son de l'onglet, avec isolation des voix (RNNoise).
+  Trois moteurs au choix : Chrome (gratuit, aperçu rapide), **Whisper local** (gratuit, sur la carte graphique via WebGPU)
+  et Whisper via l'API OpenAI (payant).
+
+## Installation (Chrome, Edge, Brave…)
+
+1. Cloner ce dépôt, puis lancer `node tools/fetch_vendor.js` (récupère depuis npm le moteur de Whisper local dans `ext/vendor/` ; sans cela, tout fonctionne sauf Whisper local).
+2. Ouvrir `chrome://extensions`, activer le « Mode développeur ».
+3. « Charger l'extension non empaquetée » et choisir le dossier `ext/`.
+
+Le mode d'emploi détaillé est dans `ext/LISEZMOI.txt`.
+
+## Whisper local
+
+Réglages → « Whisper local » → « Télécharger et tester ». Le modèle `onnx-community/whisper-large-v3-turbo`
+(environ 1,6 Go en qualité « Qualité », 0,7 Go en « Léger ») est téléchargé depuis huggingface.co puis gardé dans le cache du navigateur.
+Le calcul se fait sur la carte graphique (WebGPU) avec Transformers.js et ONNX Runtime Web (placés dans `ext/vendor/` par `tools/fetch_vendor.js`).
+Ce moteur a été testé avec un faux modèle ; la précision et la vitesse réelles dépendent de la machine.
+
+## Organisation
+
+- `ext/` : l'extension (le dossier à charger dans le navigateur).
+- `tools/` : construction du dictionnaire et des fréquences, `build.py` (archives Chrome et Firefox), bancs d'essai de l'isolation des voix (`tools/voicetest/`).
+- `test/` : scripts de test Playwright (Chrome) et pages de test.
+
+Construire les archives : `python tools/build.py` (résultat dans `dist/`, ignoré par git).
+Firefox : même code sans la transcription automatique (pas de capture du son d'un onglet).
+
+## Composants et crédits
+
+Chaque composant garde sa propre licence ; vérifie-la avant toute redistribution.
+
+- Dictionnaire : JMdict (EDRDG), converti par `tools/build_dict.py`.
+- Analyse morphologique : kuromoji.js avec son dictionnaire (`ext/dict/kuromoji`, `ext/lib/kuromoji.js`).
+- Fréquences : wordfreq (Apache 2.0), voir `tools/build_freq.js`.
+- Suppression du bruit : RNNoise compilé en WebAssembly (`ext/lib/`, licence dans `ext/lib/rnnoise-LICENSE.txt`).
+- Whisper local : Transformers.js (Apache 2.0) et ONNX Runtime Web, récupérés dans `ext/vendor/` par `tools/fetch_vendor.js` (licence Transformers.js : `ext/vendor/LICENSE-transformers.txt`) ; poids Whisper d'OpenAI téléchargés à l'exécution.

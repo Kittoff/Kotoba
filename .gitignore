@@ -1,0 +1,18 @@
+# Archives générées (python tools/build.py)
+dist/
+node_modules/
+__pycache__/
+*.pyc
+# Captures d'écran et données de test volumineuses (régénérables avec tools/voicetest/make_mix2.py)
+/*.png
+test/*.png
+test/*.f32
+test/*.wav
+test/*.mp4
+tools/voicetest/*.f32
+tools/voicetest/*.wav
+tools/voicetest/*.npy
+# Moteur Whisper local : à récupérer avec « node tools/fetch_vendor.js » (les licences restent versionnées)
+ext/vendor/*.js
+ext/vendor/*.mjs
+ext/vendor/*.wasm

@@ -1,0 +1,10 @@
+{
+ "ancien": {"old": true},
+ "brut":   {"rn": false, "opts": {"center": false, "gate": false}},
+ "d1": {"opts": {"center": true, "centerFloor": 0.6, "wet": 0.85, "gate": true, "gateFloor": 0.3}},
+ "d2": {"opts": {"center": true, "centerFloor": 0.5, "wet": 0.85, "gate": true, "gateFloor": 0.25}},
+ "d3": {"opts": {"center": true, "centerFloor": 0.5, "wet": 0.8, "gate": true, "gateFloor": 0.25}},
+ "f1": {"opts": {"center": true, "centerFloor": 0.35, "wet": 0.9, "gate": true, "gateFloor": 0.2}},
+ "f2": {"opts": {"center": true, "centerFloor": 0.3, "wet": 1, "gate": true, "gateFloor": 0.2}},
+ "f3": {"opts": {"center": true, "centerFloor": 0.35, "wet": 0.85, "gate": true, "gateFloor": 0.15}}
+}

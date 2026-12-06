@@ -1,0 +1,12 @@
+{
+ "ancien": {"old": true},
+ "brut":   {"rn": false, "opts": {"center": false, "gate": false}},
+ "rn100":  {"opts": {"center": false, "wet": 1, "gate": false}},
+ "w85":    {"opts": {"center": false, "wet": 0.85, "gate": false}},
+ "w70":    {"opts": {"center": false, "wet": 0.7, "gate": false}},
+ "w85g25": {"opts": {"center": false, "wet": 0.85, "gate": true, "gateFloor": 0.25}},
+ "w70g35": {"opts": {"center": false, "wet": 0.7, "gate": true, "gateFloor": 0.35}},
+ "w85g15": {"opts": {"center": false, "wet": 0.85, "gate": true, "gateFloor": 0.15}},
+ "w85c5g25": {"opts": {"center": true, "centerFloor": 0.5, "wet": 0.85, "gate": true, "gateFloor": 0.25}},
+ "w100c3g2": {"opts": {"center": true, "centerFloor": 0.3, "wet": 1, "gate": true, "gateFloor": 0.2}}
+}

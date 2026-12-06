@@ -1,0 +1,61 @@
+KOTOBA – sous-titres japonais interactifs (usage personnel)
+==========================================================
+
+MISE À JOUR D'UNE VERSION PRÉCÉDENTE
+Remplace le contenu de ton dossier « kotoba » par celui-ci, puis dans chrome://extensions
+clique sur la flèche ↻ de Kotoba.
+
+INSTALLATION (Chrome, Edge, Brave, Arc…)
+1. Décompresse kotoba.zip dans un dossier que tu garderas (ne le supprime pas ensuite).
+2. Ouvre chrome://extensions
+3. Active « Mode développeur » (en haut à droite).
+4. Clique sur « Charger l'extension non empaquetée » et choisis le dossier « kotoba ».
+5. Épingle l'icône 言 dans la barre d'outils.
+
+UTILISATION
+- Ouvre une vidéo et active les sous-titres japonais du lecteur : Kotoba les remplace
+  par des sous-titres cliquables (furigana, couleurs selon ton niveau).
+- Survole un mot : pause + définition. « ＋ Carte » crée une carte de révision avec la
+  phrase, une capture de la vidéo et le lien vers le passage.
+- AUCUN sous-titre ? Icône Kotoba → « 🎙 Transcription automatique » : le son de la vidéo
+  est transcrit en direct en japonais (Chrome 135+, connexion Internet, ~1-2 s de décalage).
+- Isolation des voix : atténue musique et bruits avant la transcription. Trois niveaux :
+  Désactivée, Douce (par défaut : voix naturelle, bruit réduit) et Forte (plus de bruit retiré,
+  voix un peu plus artificielle). Si la transcription se trompe dans le bruit, essaie Forte ;
+  si le son te paraît métallique ou haché, essaie Douce ou Désactivée. Le niveau s'applique en
+  relançant la transcription (automatique si elle tourne dans l'onglet).
+  Pendant la transcription, « Écouter la voix isolée » fait entendre ce que reçoit la
+  reconnaissance.
+- Transcription précise GRATUITE (Whisper local) : dans Réviser → Réglages → « Whisper local »,
+  clique sur « Télécharger et tester » (une seule fois : environ 1,6 Go en qualité « Qualité »,
+  0,7 Go en « Léger », depuis huggingface.co ; il reste ensuite dans le navigateur). Le modèle
+  Whisper large-v3-turbo tourne sur ta carte graphique (WebGPU) : rien n'est envoyé nulle part,
+  sauf l'aperçu rapide de Chrome si tu le gardes (décoche-le pour un fonctionnement 100 % local).
+  Le test de vitesse indique si ta machine suit en direct. Puis choisis « Whisper local » dans la
+  fenêtre de l'extension. Au démarrage, le modèle met quelques secondes à se charger (Chrome fait
+  office de sous-titres en attendant). Si la mémoire graphique manque, choisis « Léger ».
+  Il faut Chrome avec WebGPU (cartes récentes ; pilote à jour). Le moteur de calcul embarqué
+  (ONNX Runtime Web, Transformers.js) est dans le dossier « vendor » (licences Apache 2.0 / MIT).
+- Transcription plus précise par l'API (Whisper OpenAI, payante) : dans Réviser → Réglages, saisis une clé API OpenAI (elle
+  reste dans ton navigateur, hors des sauvegardes), puis choisis le moteur « Whisper » dans la fenêtre
+  de l'extension. Seuls les passages parlés sont envoyés (environ 0,27 $ par heure de paroles avec
+  gpt-transcribe) ; Chrome affiche un aperçu instantané que Whisper remplace 1 à 2 s plus tard.
+  Si la clé ou Internet fait défaut, les sous-titres de Chrome prennent le relais. NB : OpenAI
+  supprime whisper-1 et les modèles gpt-4o-transcribe le 26 février 2027 ; gpt-transcribe reste.
+- Fichier de sous-titres disponible ? (plus précis que la transcription) (ou sous-titres en image, ex. Crunchyroll) :
+  icône Kotoba → « Charger .srt / .vtt / .ass » (fichiers de kitsunekko.net, jimaku.cc…).
+- Révisions : icône Kotoba → « Réviser mes cartes ».
+- Liste des sous-titres (Maj+L) : toutes les phrases, clic pour y aller, difficulté de la
+  vidéo et phrases « i+1 » (un seul mot nouveau, idéales pour une carte).
+- Sous-titres : japonais, japonais + français, ou français seulement (traduits en direct,
+  aussi avec la transcription 🎙). Maj+T ou le bouton JA/FR pour changer de mode. Pour une traduction hors ligne plus rapide,
+  clique sur « Télécharger le modèle » dans la fenêtre Kotoba.
+- Sur n'importe quel site : maintiens Maj et survole un texte japonais.
+- La fenêtre d'un mot indique sa fréquence et décompose les conjugaisons.
+- Statistiques : icône Kotoba → 📊 Statistiques.
+- Raccourcis : Maj+R rejouer · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+H masquer.
+
+ANKI (facultatif) : installe AnkiConnect (code 2055492159), puis onglet Réglages.
+
+Crédits : JMdict © EDRDG (CC BY-SA 4.0) · kuromoji.js (Apache 2.0) / IPADIC ·
+fréquences wordfreq (Apache 2.0, données CC BY-SA 4.0).

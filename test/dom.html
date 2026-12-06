@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>DOM</title><body style="margin:0;background:#000">
+<div style="position:relative;width:1000px;height:562px"><video id=v src="clip.mp4" muted width=1000 height=562></video>
+<div class="mysubs" style="position:absolute;bottom:40px;width:100%;text-align:center;color:yellow;font-size:28px"><span id=s></span></div></div>
+<script>const L=['彼女は静かな人だった','もう諦めちゃおうかな','日本語を勉強しています'];let i=0;setInterval(()=>{document.getElementById('s').textContent=L[i++%3]},1500)</script></body>
