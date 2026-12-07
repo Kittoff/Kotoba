@@ -21,7 +21,7 @@ async function toTab(msg) {
 async function init() {
   const { settings, words, cards } = await kGetAll();
   S = settings;
-  for (const k of ["enabled", "furigana", "furiganaKnown", "pauseOnHover", "colorNew", "sidebar", "dualBlur", "webLookup"]) {
+  for (const k of ["enabled", "furigana", "furiganaKnown", "pauseOnHover", "colorNew", "sidebar", "dualBlur", "webLookup", "romaji"]) {
     $(k).checked = !!S[k];
     $(k).onchange = () => save({ [k]: $(k).checked });
   }

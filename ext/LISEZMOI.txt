@@ -55,7 +55,10 @@ UTILISATION
   Un panneau affiche la traduction ; chaque mot reste cliquable. Échap ferme (sélection limitée à 500 caractères).
 - La fenêtre d'un mot indique sa fréquence et décompose les conjugaisons.
 - Statistiques : icône Kotoba → 📊 Statistiques.
-- Raccourcis : Maj+R rejouer · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+H masquer.
+- Rōmaji : interrupteur « Rōmaji sous le japonais » dans la fenêtre Kotoba, bouton « Ro » de la barre des sous-titres ou Maj+O.
+  Une ligne de rōmaji s'ajoute sous le japonais (seul, ou avec la traduction), dans le panneau de traduction Maj + glisser et dans la
+  fenêtre d'un mot. Hepburn avec macrons (tōkyō) ; は/を/へ se lisent wa/o/e quand ce sont des particules.
+- Raccourcis : Maj+R rejouer · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+O rōmaji · Maj+H masquer.
 
 ANKI (facultatif) : installe AnkiConnect (code 2055492159), puis onglet Réglages.
 

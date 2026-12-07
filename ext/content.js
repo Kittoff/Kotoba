@@ -14,7 +14,7 @@
   const DEFAULTS = {
     enabled: true, furigana: true, furiganaKnown: false, pauseOnHover: true,
     fontSize: 30, position: 8, offset: 0, colorNew: true,
-    dual: false, dualBlur: false, frOnly: false, sidebar: false, webLookup: true,
+    dual: false, dualBlur: false, frOnly: false, sidebar: false, webLookup: true, romaji: false,
   };
   // Mode d'affichage : japonais seul, japonais + français, ou français seulement
   const wantTr = () => settings.dual || settings.frOnly;
@@ -67,6 +67,7 @@
       rerender();
       if (before.dual !== settings.dual || before.frOnly !== settings.frOnly) updateDual();
       if (before.sidebar !== settings.sidebar) toggleSidebar(settings.sidebar);
+      if (before.romaji !== settings.romaji && selOpen) showSelRomaji();
     }
     if (ch.words) { words = ch.words.newValue || {}; rerender(); }
   });
@@ -95,13 +96,15 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) flushStats(); });
 
   // ---------- Interface (Shadow DOM, isolée du site) ----------
-  let host, root, wrapEl, lineEl, trEl, barEl, popEl, infoEl, fileInput, sideEl, listEl, sideInfoEl, selEl;
+  let host, root, wrapEl, lineEl, rmEl, trEl, barEl, popEl, infoEl, fileInput, sideEl, listEl, sideInfoEl, selEl;
   const CSS = `
     :host { all: initial; }
     .wrap { position: fixed; z-index: 2147483646; pointer-events: none; display: flex; flex-direction: column; align-items: center; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; }
     .wrap.off { display: none; }
     .line { pointer-events: auto; text-align: center; color: #fff; line-height: 1.9; padding: .1em .5em; border-radius: 8px; background: rgba(0,0,0,.62); text-shadow: 0 1px 3px #000; max-width: 92%; }
     .line:empty, .trl:empty { display: none; }
+    .rm { pointer-events: auto; margin-top: 3px; text-align: center; white-space: pre-line; color: #bae6fd; background: rgba(0,0,0,.55); border-radius: 6px; padding: .05em .6em; max-width: 90%; line-height: 1.35; font-family: system-ui, "Segoe UI", sans-serif; text-shadow: 0 1px 2px #000; }
+    .rm:empty { display: none; }
     .trl { pointer-events: auto; margin-top: 4px; text-align: center; color: #e5e7eb; background: rgba(0,0,0,.55); border-radius: 6px; padding: .15em .6em; max-width: 88%; font-family: system-ui, sans-serif; line-height: 1.35; transition: filter .2s; }
     .trl.big { color: #fff; background: rgba(0,0,0,.62); text-shadow: 0 1px 3px #000; border-radius: 8px; padding: .2em .6em; max-width: 92%; margin-top: 0; }
     .trl.blur { filter: blur(6px); cursor: pointer; }
@@ -183,6 +186,10 @@
     .sel.show { display: block; }
     .sel .sx { font-size: 20px; line-height: 2; word-break: break-all; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; }
     .sel .si { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+    .sel .acts button.on { background: #1d4ed8; color: #fff; }
+    .sel .sr { font-size: 15px; color: #bae6fd; margin: 4px 0 2px; line-height: 1.4; white-space: pre-line; }
+    .sel .sr:empty { display: none; }
+    .pop .rom { color: #93c5fd; font-size: 13px; margin: -2px 0 4px; }
     .sel .tr { font-size: 14.5px; color: #f3f4f6; }
     .hl { position: fixed; z-index: 2147483645; pointer-events: none; background: rgba(250, 204, 21, .38); border-radius: 3px; box-shadow: 0 0 0 1px rgba(234, 179, 8, .6); }
     .toast { position: fixed; z-index: 2147483647; left: 50%; top: 24px; transform: translateX(-50%); background: #111827; color: #f9fafb; padding: 8px 14px; border-radius: 8px; font: 13px system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
@@ -196,12 +203,13 @@
     host = document.createElement("kotoba-overlay");
     root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>${CSS}</style>
-      <div class="wrap off"><div class="line"></div><div class="trl"></div>
+      <div class="wrap off"><div class="line"></div><div class="rm"></div><div class="trl"></div>
         <div class="bar">
           <button data-a="replay" title="Revoir la phrase (Maj+R)">↺ Rejouer</button>
           <button data-a="list" title="Liste des sous-titres (Maj+L)">☰ Liste</button>
           <button data-a="dual" title="Japonais / japonais + français / français seulement (Maj+T)">JA</button>
           <button data-a="furi" title="Furigana (Maj+F)">あ</button>
+          <button data-a="romaji" title="Rōmaji sous le japonais (Maj+O)">Ro</button>
           <button data-a="file" title="Charger un fichier .srt / .vtt / .ass">📄 Fichier</button>
           <button data-a="copy" title="Copier la phrase">⧉</button>
           <span class="info"></span>
@@ -218,6 +226,7 @@
       <input type="file" accept=".srt,.vtt,.ass,.ssa,.txt" hidden>`;
     wrapEl = root.querySelector(".wrap");
     lineEl = root.querySelector(".line");
+    rmEl = root.querySelector(".rm");
     trEl = root.querySelector(".trl");
     barEl = root.querySelector(".bar");
     popEl = root.querySelector(".pop");
@@ -233,6 +242,7 @@
       if (a === "list") saveSettings({ sidebar: !settings.sidebar }), toggleSidebar(settings.sidebar);
       if (a === "dual") cycleMode();
       if (a === "furi") saveSettings({ furigana: !settings.furigana }), applyStyle(), rerender();
+      else if (a === "romaji") toggleRomaji();
       if (a === "file") fileInput.click();
       if (a === "copy") navigator.clipboard?.writeText(current.text || "").then(() => toast("Phrase copiée"));
     });
@@ -269,6 +279,9 @@
     trEl.classList.toggle("big", !!settings.frOnly);
     trEl.classList.toggle("blur", !!settings.dualBlur && !settings.frOnly);
     lineEl.style.display = settings.frOnly ? "none" : "";
+    rmEl.style.fontSize = Math.max(11, Math.round(settings.fontSize * 0.55)) + "px";
+    rmEl.style.display = settings.romaji && !settings.frOnly ? "" : "none";
+    barEl.querySelector('[data-a="romaji"]').classList.toggle("on", !!settings.romaji);
     lineEl.classList.toggle("nofuri", !settings.furigana);
     lineEl.classList.toggle("nocolor", !settings.colorNew);
     const db = barEl.querySelector('[data-a="dual"]');
@@ -568,11 +581,21 @@
     if (!lineEl) return;
     if (popCtx && popCtx.src === "main") hidePopup(true);
     for (const k of [...tokenMap.keys()]) if (k.startsWith("m:")) tokenMap.delete(k);
-    if (!current.text) { lineEl.innerHTML = ""; return; }
-    if (!current.lines) { lineEl.innerHTML = `<span class="row">${esc(current.text).replace(/\n/g, "<br>")}</span>`; return; }
+    if (!current.text) { lineEl.innerHTML = ""; if (rmEl) rmEl.textContent = ""; return; }
+    if (!current.lines) { if (rmEl) rmEl.textContent = ""; lineEl.innerHTML = `<span class="row">${esc(current.text).replace(/\n/g, "<br>")}</span>`; return; }
     for (const line of current.lines) for (const t of line) if (t.kind === "word") seen.set(t.base, true);
     lineEl.innerHTML = tokensHTML(current.lines, "m");
+    if (rmEl) rmEl.textContent = settings.romaji && !settings.frOnly ? romajiOf(current.lines) : "";
     updateInfo();
+  }
+  // Rōmaji d'une liste de lignes analysées (une ligne de texte par ligne de sous-titre)
+  const romajiOf = (lines) => (window.KotobaRomaji && lines ? lines.map((l) => KotobaRomaji.lineRomaji(l)).filter(Boolean).join("\n") : "");
+  function toggleRomaji() {
+    saveSettings({ romaji: !settings.romaji });
+    applyStyle();
+    rerender();
+    if (selOpen) showSelRomaji();
+    toast(settings.romaji ? "Rōmaji affiché (Maj+O)" : "Rōmaji masqué");
   }
   function rerender() {
     if (current.lines) render();
@@ -802,7 +825,8 @@
       word = e0.u || !e0.k ? e0.r[0] : (e0.k.includes(t.base) ? t.base : e0.k[0]);
       const rd = e0.r.includes(t.baseReading) ? t.baseReading : e0.r[0];
       const furi = word !== rd ? `<ruby>${esc(word)}<rt>${esc(rd)}</rt></ruby>` : esc(word);
-      head = `<div class="hw">${furi}</div>${tags}`;
+      const rom = settings.romaji && window.KotobaRomaji ? KotobaRomaji.tokenRomaji({ text: word, reading: rd, pos: t.pos, kind: "word" }) : "";
+      head = `<div class="hw">${furi}</div>${rom ? `<div class="rom">${esc(rom)}</div>` : ""}${tags}`;
     } else {
       head = `<div class="hw">${esc(t.base)}</div>${tags}<div class="muted" style="margin-top:6px">Pas trouvé dans le dictionnaire.</div>`;
     }
@@ -1150,12 +1174,14 @@
     selOpen = true;
     selText = text;
     selEl.classList.toggle("nofuri", !settings.furigana);
-    selEl.innerHTML = `<div class="sx">${esc(text).replace(/\n/g, "<br>")}</div><div class="si"></div>
+    selLines = null;
+    selEl.innerHTML = `<div class="sx">${esc(text).replace(/\n/g, "<br>")}</div><div class="sr"></div><div class="si"></div>
       <div class="tr show">Traduction…</div>
       <div class="acts">
         <button class="primary" data-a="say" title="Écouter">🔊 Écouter</button>
         <button data-a="copytr" title="Copier la traduction">⧉ Trad.</button>
         <button data-a="copysrc" title="Copier le texte japonais">⧉ JP</button>
+        <button data-a="romaji" title="Rōmaji (Maj+O)">Rōmaji</button>
         <button data-a="deepl" title="Ouvrir dans DeepL">DeepL ↗</button>
         <button data-a="x" title="Fermer (Échap)">✕</button>
       </div>`;
@@ -1165,11 +1191,22 @@
     const r = await send({ type: "analyze", text });
     if (my !== selReq || !r || !r.lines) return;
     for (const k of [...tokenMap.keys()]) if (k.startsWith("s:")) tokenMap.delete(k);
+    selLines = r.lines;
     selEl.querySelector(".sx").innerHTML = tokensHTML(r.lines, "s");
+    showSelRomaji();
     const words = r.lines.flat().filter((t) => t.kind === "word");
     const fresh = new Set(words.filter((t) => status(t.base) === "new").map((t) => t.base)).size;
     selEl.querySelector(".si").textContent = words.length ? `${fresh} mot${fresh > 1 ? "s" : ""} nouveau${fresh > 1 ? "x" : ""} sur ${new Set(words.map((t) => t.base)).size} · clique ou survole un mot pour sa définition` : "";
     positionSel(first, last);
+  }
+
+  let selLines = null;
+  function showSelRomaji() {
+    if (!selEl) return;
+    const sr = selEl.querySelector(".sr");
+    if (sr) sr.textContent = settings.romaji && selLines ? romajiOf(selLines) : "";
+    const b = selEl.querySelector('[data-a="romaji"]');
+    if (b) b.classList.toggle("on", !!settings.romaji);
   }
 
   function onSelClick(e) {
@@ -1179,6 +1216,7 @@
     if (!a) return;
     const tr = selEl.querySelector(".tr");
     if (a === "x") closeSel();
+    else if (a === "romaji") toggleRomaji();
     else if (a === "say") speak(selText);
     else if (a === "copysrc") navigator.clipboard?.writeText(selText).then(() => toast("Texte copié"));
     else if (a === "copytr") navigator.clipboard?.writeText(tr ? tr.textContent : "").then(() => toast("Traduction copiée"));
@@ -1189,7 +1227,9 @@
   window.addEventListener("keydown", (e) => {
     if (!alive() || !settings.enabled) return;
     if (e.key === "Escape" && (popCtx || selOpen)) { if (popCtx) hidePopup(); else closeSel(); return; }
-    if (!video || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Maj+O (rōmaji) marche aussi sans vidéo quand le panneau de traduction est ouvert
+    if (!video && !(selOpen && e.code === "KeyO")) return;
+    if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = e.target;
     if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
     const k = e.code;
@@ -1197,6 +1237,7 @@
     else if (k === "KeyF") { saveSettings({ furigana: !settings.furigana }); applyStyle(); rerender(); }
     else if (k === "KeyL") { saveSettings({ sidebar: !settings.sidebar }); toggleSidebar(settings.sidebar); }
     else if (k === "KeyT") cycleMode();
+    else if (k === "KeyO") toggleRomaji();
     else if (k === "KeyH") { hidden = !hidden; applyStyle(); hideNative(!!(domSel || domEl || fileCues)); toast(hidden ? "Kotoba masqué (Maj+H)" : "Kotoba affiché"); }
     else return;
     e.preventDefault();
@@ -1246,7 +1287,9 @@
 
   // Lu par la fenêtre de l'extension pour le diagnostic
   window.__kotobaStatus = () => ({
-    sel: { open: selOpen, text: selText, tr: selEl ? (selEl.querySelector('.tr') || {}).textContent || '' : '', sx: selEl ? (selEl.querySelector('.sx') || {}).textContent || '' : '',
+    rm: rmEl ? rmEl.textContent : "",
+    popRom: popEl && popCtx ? ((popEl.querySelector(".rom") || {}).textContent || "") : "",
+    sel: { open: selOpen, text: selText, sr: selEl ? (selEl.querySelector('.sr') || {}).textContent || '' : '', tr: selEl ? (selEl.querySelector('.tr') || {}).textContent || '' : '', sx: selEl ? (selEl.querySelector('.sx') || {}).textContent || '' : '',
       w: (() => { const w = selEl && selEl.querySelector('.t[data-k]'); if (!w) return null; const r = w.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, t: w.textContent }; })() },
     pop: popEl && popEl.classList.contains("show") && popCtx ? popCtx.token.text : "",
     video: !!video,

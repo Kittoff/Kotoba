@@ -8,6 +8,7 @@ Usage personnel.
 - Sous-titres japonais cliquables sur toutes les vidéos : furigana, définitions (JMdict), analyse des conjugaisons, fréquence des mots.
 - Sous-titres français ou doubles, avec traduction floutée jusqu'au survol (option).
 - Cartes de révision à répétition espacée intégrées, export vers Anki (AnkiConnect), statistiques.
+- Rōmaji (Hepburn à macrons) sous les sous-titres, dans le panneau de traduction et dans la fenêtre d'un mot : Maj+O.
 - Lecture sur tout le web : Maj + survol d'un mot (définition), Maj + glisser ou Maj + clic pour traduire une phrase entière.
 - Vidéo sans sous-titres : transcription automatique du son de l'onglet, avec isolation des voix (RNNoise).
   Trois moteurs au choix : Chrome (gratuit, aperçu rapide), **Whisper local** (gratuit, sur la carte graphique via WebGPU)
