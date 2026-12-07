@@ -95,7 +95,7 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) flushStats(); });
 
   // ---------- Interface (Shadow DOM, isolée du site) ----------
-  let host, root, wrapEl, lineEl, trEl, barEl, popEl, infoEl, fileInput, sideEl, listEl, sideInfoEl;
+  let host, root, wrapEl, lineEl, trEl, barEl, popEl, infoEl, fileInput, sideEl, listEl, sideInfoEl, selEl;
   const CSS = `
     :host { all: initial; }
     .wrap { position: fixed; z-index: 2147483646; pointer-events: none; display: flex; flex-direction: column; align-items: center; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; }
@@ -179,6 +179,11 @@
     .ctx { margin-top: 8px; font-size: 13px; color: #9ca3af; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; }
     .ctx b { color: #fde68a; font-weight: 600; }
     .muted { color: #9ca3af; }
+    .sel { position: fixed; z-index: 2147483646; pointer-events: auto; display: none; width: 420px; max-width: calc(100vw - 16px); max-height: 70vh; overflow: auto; box-sizing: border-box; background: #111827; color: #f3f4f6; border: 1px solid #374151; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.5); padding: 12px 14px; font-family: system-ui, "Noto Sans JP", sans-serif; font-size: 14px; line-height: 1.5; }
+    .sel.show { display: block; }
+    .sel .sx { font-size: 20px; line-height: 2; word-break: break-all; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; }
+    .sel .si { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+    .sel .tr { font-size: 14.5px; color: #f3f4f6; }
     .hl { position: fixed; z-index: 2147483645; pointer-events: none; background: rgba(250, 204, 21, .38); border-radius: 3px; box-shadow: 0 0 0 1px rgba(234, 179, 8, .6); }
     .toast { position: fixed; z-index: 2147483647; left: 50%; top: 24px; transform: translateX(-50%); background: #111827; color: #f9fafb; padding: 8px 14px; border-radius: 8px; font: 13px system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
   `;
@@ -208,6 +213,7 @@
           <div class="sinfo"></div></header>
         <div class="list"></div>
       </div>
+      <div class="sel"></div>
       <div class="pop"></div>
       <input type="file" accept=".srt,.vtt,.ass,.ssa,.txt" hidden>`;
     wrapEl = root.querySelector(".wrap");
@@ -215,6 +221,7 @@
     trEl = root.querySelector(".trl");
     barEl = root.querySelector(".bar");
     popEl = root.querySelector(".pop");
+    selEl = root.querySelector(".sel");
     infoEl = root.querySelector(".info");
     fileInput = root.querySelector("input");
     sideEl = root.querySelector(".side");
@@ -248,6 +255,9 @@
     popEl.addEventListener("mouseenter", cancelHide);
     popEl.addEventListener("mouseleave", scheduleHide);
     popEl.addEventListener("click", onPopAction);
+    selEl.addEventListener("mouseover", onWordOver);
+    selEl.addEventListener("mouseleave", scheduleHide);
+    selEl.addEventListener("click", onSelClick);
     document.documentElement.appendChild(host);
     applyStyle();
   }
@@ -729,6 +739,7 @@
     const token = tokenMap.get(key);
     if (!token) return null;
     if (key.startsWith("m:")) return { token, sentence: current.text, start: current.start, src: "main", el };
+    if (key.startsWith("s:")) return { token, sentence: selText.replace(/\n/g, " "), start: null, src: "web", offset: key, el };
     const r = listRows[+key.slice(1, key.indexOf(":"))];
     return { token, sentence: r ? r.text : "", start: r ? r.start : null, src: "list", el };
   }
@@ -865,14 +876,15 @@
     } catch { return location.href; }
   }
 
-  async function translateInPopup(text) {
-    const box = popEl.querySelector(".tr");
+  async function translateInto(box, text, valid = () => true) {
     box.classList.add("show");
     box.textContent = "Traduction…";
     const r = await send({ type: "translate", text });
-    if (r.text) { box.textContent = r.text; return; }
+    if (!valid()) return;
+    if (r && r.text) { box.textContent = r.text; return; }
     box.innerHTML = `Traduction indisponible. <a style="color:#93c5fd" target="_blank" href="https://www.deepl.com/translator#ja/fr/${encodeURIComponent(text)}">Ouvrir dans DeepL ↗</a>`;
   }
+  const translateInPopup = (text) => translateInto(popEl.querySelector(".tr"), text);
 
   async function onPopAction(e) {
     const a = e.target.closest("button")?.dataset.a;
@@ -936,13 +948,14 @@
     return r ? { node: r.startContainer, offset: r.startOffset } : null;
   }
 
-  async function webLookup(x, y) {
+  // Caractère japonais réellement sous le pointeur : { node, data, off } ou null
+  function pointChar(x, y) {
     const c = caretAt(x, y);
-    if (!c || !c.node || c.node.nodeType !== 3) return false;
+    if (!c || !c.node || c.node.nodeType !== 3) return null;
     const node = c.node, data = node.data;
     let off = c.offset;
     if (off >= data.length) off = data.length - 1;
-    if (off < 0) return false;
+    if (off < 0) return null;
     // Le navigateur renvoie le caractère le plus proche même hors du texte :
     // on vérifie que le pointeur est vraiment sur le caractère (ou celui d'avant)
     const charRect = (o) => {
@@ -953,9 +966,17 @@
     const inside = (r) => r.width > 0 && x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 2 && y <= r.bottom + 2;
     if (!inside(charRect(off))) {
       if (off > 0 && inside(charRect(off - 1))) off--;
-      else return false;
+      else return null;
     }
-    if (!JP.test(data[off] || "")) return false;
+    if (!JP.test(data[off] || "")) return null;
+    return { node, data, off };
+  }
+
+  async function webLookup(x, y) {
+    const pc = pointChar(x, y);
+    if (!pc) return false;
+    const { node, data, off } = pc;
+    const gen = webGen; // invalidé dès qu'une sélection commence
     // Phrase autour du curseur
     const stops = /[。！？!?\n]/;
     let s = off, e = off;
@@ -968,6 +989,7 @@
     const pos = off - s - lead;
     if (pos < 0 || !sentence) return false;
     const r = await send({ type: "analyze", text: sentence.replace(/\n/g, " ") });
+    if (drag || gen !== webGen) return false; // une sélection a commencé pendant l'analyse
     const toks = (r.lines || [])[0] || [];
     let acc = 0, hit = null, hitStart = 0;
     for (const t of toks) {
@@ -983,19 +1005,26 @@
       range.setEnd(node, Math.min(data.length, s + lead + hitStart + hit.text.length));
     } catch { return false; }
     ctx.rect = range.getBoundingClientRect();
+    if (gen !== webGen) return false;
     ensureUI();
     cancelHide();
     await showPopup(ctx);
+    if (gen !== webGen && popCtx === ctx) { hidePopup(true); return false; }
     if (popCtx === ctx) setWebHighlight(range);
     return true;
   }
 
-  addEventListener("scroll", () => { if (popCtx && popCtx.src === "web") hidePopup(); }, { passive: true, capture: true });
+  addEventListener("scroll", (e) => {
+    if (e.target === host) return; // défilement à l'intérieur de notre panneau
+    if (popCtx && popCtx.src === "web") hidePopup();
+    if (selOpen) closeSel();
+  }, { passive: true, capture: true });
 
   function inOurUI(e) { return host && e.composedPath().includes(host); }
 
   document.addEventListener("mousemove", (e) => {
     if (!alive() || !settings.enabled || !settings.webLookup) return;
+    if (drag) return dragMove(e);
     if (!e.shiftKey) {
       if (popCtx && popCtx.src === "web" && !inOurUI(e)) scheduleHide();
       return;
@@ -1009,10 +1038,157 @@
     webLookup(x, y).then((found) => { if (!found && popCtx && popCtx.src === "web") scheduleHide(); }).finally(() => { webBusy = false; });
   }, { passive: true, capture: true });
 
+  // ---------- Sélection sur tout le web : Maj + glisser (texte libre) ou Maj + clic (phrase entière) ----------
+  // On pilote la sélection nous-mêmes : un Maj + clic natif étend l'ancienne sélection au lieu d'en commencer une.
+  let webGen = 0, selOpen = false, selReq = 0, selText = "", drag = null, swallowClickAt = 0, selTick = 0;
+  const SEL_MAX = 500;
+
+  function setDragSelection(d, c) {
+    const sel = getSelection();
+    let cmp = 0;
+    if (c && c.node) {
+      try { const ar = document.createRange(); ar.setStart(d.node, d.off); ar.setEnd(d.node, d.off + 1); cmp = ar.comparePoint(c.node, c.offset); } catch { cmp = 0; }
+    }
+    try {
+      if (cmp === 0) sel.setBaseAndExtent(d.node, d.off, d.node, d.off + 1);
+      else if (cmp > 0) sel.setBaseAndExtent(d.node, d.off, c.node, c.offset);
+      else sel.setBaseAndExtent(d.node, d.off + 1, c.node, c.offset);
+    } catch {}
+  }
+
+  document.addEventListener("mousedown", (e) => {
+    if (!alive() || !settings.enabled || !settings.webLookup) return;
+    if (inOurUI(e)) return;
+    if (selOpen) closeSel();
+    if (!e.shiftKey || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tg = e.target;
+    if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+    const pc = pointChar(e.clientX, e.clientY);
+    if (!pc) return; // pas sur du texte japonais : le navigateur fait son travail habituel
+    e.preventDefault();
+    clearTimeout(overTimer);
+    webGen++;
+    hidePopup(true);
+    drag = { node: pc.node, data: pc.data, off: pc.off, x: e.clientX, y: e.clientY, moved: false };
+    setDragSelection(drag, null);
+  }, true);
+
+  function dragMove(e) {
+    const d = drag;
+    if (!(e.buttons & 1)) return endDrag(e); // bouton relâché hors de la page
+    if (!d.moved && (e.clientX - d.x) ** 2 + (e.clientY - d.y) ** 2 > 25) d.moved = true;
+    if (!d.moved) return;
+    const now = Date.now();
+    if (now - selTick < 25) return;
+    selTick = now;
+    setDragSelection(d, caretAt(e.clientX, e.clientY));
+  }
+
+  function endDrag(e) {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    webGen++;
+    swallowClickAt = Date.now();
+    const sel = getSelection();
+    if (d.moved && e) setDragSelection(d, caretAt(e.clientX, e.clientY)); // position finale exacte (les déplacements trop rapprochés sont ignorés)
+    if (!d.moved) {
+      // simple clic : la phrase entière autour du mot
+      const stops = /[。！？!?\n]/;
+      let s = d.off, e = d.off;
+      while (s > 0 && !stops.test(d.data[s - 1]) && d.off - s < 200) s--;
+      while (e < d.data.length && !stops.test(d.data[e]) && e - d.off < 200) e++;
+      if (e < d.data.length) e++;
+      while (s < e && /\s/.test(d.data[s])) s++;
+      while (e > s && /\s/.test(d.data[e - 1])) e--;
+      try { sel.setBaseAndExtent(d.node, s, d.node, e); } catch {}
+    }
+    openSel(sel);
+  }
+
+  document.addEventListener("mouseup", (e) => { if (drag) { e.preventDefault(); endDrag(e); } }, true);
+  // Le clic qui suit une sélection ne doit pas suivre un lien (Maj + clic ouvre une nouvelle fenêtre)
+  document.addEventListener("click", (e) => {
+    if (Date.now() - swallowClickAt < 500) { e.preventDefault(); e.stopImmediatePropagation(); swallowClickAt = 0; }
+  }, true);
+
+  function closeSel() {
+    selOpen = false;
+    selReq++;
+    if (selEl) selEl.classList.remove("show");
+    if (popCtx && popCtx.src === "web") hidePopup(true);
+  }
+
+  function positionSel(first, last) {
+    const w = selEl.offsetWidth || 420, h = selEl.offsetHeight || 200;
+    const left = Math.min(Math.max(8, first.left), Math.max(8, innerWidth - w - 8));
+    let top = last.bottom + 8;
+    if (top + h > innerHeight - 8) top = first.top - h - 8 > 8 ? first.top - h - 8 : Math.max(8, innerHeight - h - 8);
+    selEl.style.left = left + "px";
+    selEl.style.top = top + "px";
+  }
+
+  async function openSel(sel) {
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    let text = sel.toString();
+    const frag = range.cloneContents();
+    if (frag.querySelector && frag.querySelector("rt")) { // furigana du site (ruby) : on ne garde que le texte de base
+      frag.querySelectorAll("rt,rp").forEach((n) => n.remove());
+      text = frag.textContent;
+    }
+    if (!text.trim()) text = range.toString();
+    text = text.replace(/[\u200b\u00ad]/g, "").replace(/[ \t\u3000]*\n[ \t\u3000]*/g, "\n").replace(/\n{2,}/g, "\n").replace(/[ \t]+/g, " ").trim();
+    if (!JP.test(text)) { ensureUI(); toast("Aucun texte japonais dans la sélection"); return; }
+    if (text.length > SEL_MAX) { text = text.slice(0, SEL_MAX); ensureUI(); toast(`Sélection tronquée à ${SEL_MAX} caractères`); }
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    const bb = range.getBoundingClientRect();
+    const first = rects[0] || bb, last = rects[rects.length - 1] || bb;
+    ensureUI();
+    hidePopup(true);
+    const my = ++selReq;
+    selOpen = true;
+    selText = text;
+    selEl.classList.toggle("nofuri", !settings.furigana);
+    selEl.innerHTML = `<div class="sx">${esc(text).replace(/\n/g, "<br>")}</div><div class="si"></div>
+      <div class="tr show">Traduction…</div>
+      <div class="acts">
+        <button class="primary" data-a="say" title="Écouter">🔊 Écouter</button>
+        <button data-a="copytr" title="Copier la traduction">⧉ Trad.</button>
+        <button data-a="copysrc" title="Copier le texte japonais">⧉ JP</button>
+        <button data-a="deepl" title="Ouvrir dans DeepL">DeepL ↗</button>
+        <button data-a="x" title="Fermer (Échap)">✕</button>
+      </div>`;
+    selEl.classList.add("show");
+    positionSel(first, last);
+    translateInto(selEl.querySelector(".tr"), text.replace(/\n/g, " "), () => my === selReq).then(() => { if (my === selReq) positionSel(first, last); });
+    const r = await send({ type: "analyze", text });
+    if (my !== selReq || !r || !r.lines) return;
+    for (const k of [...tokenMap.keys()]) if (k.startsWith("s:")) tokenMap.delete(k);
+    selEl.querySelector(".sx").innerHTML = tokensHTML(r.lines, "s");
+    const words = r.lines.flat().filter((t) => t.kind === "word");
+    const fresh = new Set(words.filter((t) => status(t.base) === "new").map((t) => t.base)).size;
+    selEl.querySelector(".si").textContent = words.length ? `${fresh} mot${fresh > 1 ? "s" : ""} nouveau${fresh > 1 ? "x" : ""} sur ${new Set(words.map((t) => t.base)).size} · clique ou survole un mot pour sa définition` : "";
+    positionSel(first, last);
+  }
+
+  function onSelClick(e) {
+    const w = e.target.closest(".t[data-k]");
+    if (w) return openFromEl(w);
+    const a = e.target.closest("button")?.dataset.a;
+    if (!a) return;
+    const tr = selEl.querySelector(".tr");
+    if (a === "x") closeSel();
+    else if (a === "say") speak(selText);
+    else if (a === "copysrc") navigator.clipboard?.writeText(selText).then(() => toast("Texte copié"));
+    else if (a === "copytr") navigator.clipboard?.writeText(tr ? tr.textContent : "").then(() => toast("Traduction copiée"));
+    else if (a === "deepl") window.open("https://www.deepl.com/translator#ja/fr/" + encodeURIComponent(selText.replace(/\n/g, " ")), "_blank", "noopener");
+  }
+
   // ---------- Raccourcis ----------
   window.addEventListener("keydown", (e) => {
     if (!alive() || !settings.enabled) return;
-    if (e.key === "Escape" && popCtx) { hidePopup(); return; }
+    if (e.key === "Escape" && (popCtx || selOpen)) { if (popCtx) hidePopup(); else closeSel(); return; }
     if (!video || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = e.target;
     if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
@@ -1070,6 +1246,9 @@
 
   // Lu par la fenêtre de l'extension pour le diagnostic
   window.__kotobaStatus = () => ({
+    sel: { open: selOpen, text: selText, tr: selEl ? (selEl.querySelector('.tr') || {}).textContent || '' : '', sx: selEl ? (selEl.querySelector('.sx') || {}).textContent || '' : '',
+      w: (() => { const w = selEl && selEl.querySelector('.t[data-k]'); if (!w) return null; const r = w.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, t: w.textContent }; })() },
+    pop: popEl && popEl.classList.contains("show") && popCtx ? popCtx.token.text : "",
     video: !!video,
     playing: !!video && !video.paused,
     live: liveOn,

@@ -50,7 +50,9 @@ UTILISATION
 - Sous-titres : japonais, japonais + français, ou français seulement (traduits en direct,
   aussi avec la transcription 🎙). Maj+T ou le bouton JA/FR pour changer de mode. Pour une traduction hors ligne plus rapide,
   clique sur « Télécharger le modèle » dans la fenêtre Kotoba.
-- Sur n'importe quel site : maintiens Maj et survole un texte japonais.
+- Sur n'importe quel site : maintiens Maj et survole un texte japonais pour la définition d'un mot.
+  Pour traduire une phrase ou plusieurs mots : Maj + glisser sur le texte, ou Maj + clic pour prendre toute la phrase.
+  Un panneau affiche la traduction ; chaque mot reste cliquable. Échap ferme (sélection limitée à 500 caractères).
 - La fenêtre d'un mot indique sa fréquence et décompose les conjugaisons.
 - Statistiques : icône Kotoba → 📊 Statistiques.
 - Raccourcis : Maj+R rejouer · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+H masquer.
