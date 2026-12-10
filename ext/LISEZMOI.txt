@@ -71,6 +71,11 @@ UTILISATION
   pour savoir quel épisode est à ta portée ; « Préparer » liste les mots clés de l'épisode pour en faire des cartes avant de le
   regarder, et « À revoir » montre les vidéos devenues plus faciles depuis que tu les as vues. La bibliothèque reste sur cet
   ordinateur (elle n'est pas synchronisée).
+- Découvertes YouTube (onglet « À regarder ») : ajoute une vidéo ou une chaîne japonaise que tu aimes (lien, @nom, ou bouton
+  « ＋ Découvrir » sous les sous-titres sur YouTube) ; Kotoba propose les autres vidéos de la chaîne, des vidéos et des
+  chaînes proches (mots-clés de la vidéo), en japonais, avec la raison de chaque suggestion. « ✕ » écarte une suggestion,
+  « ＋ Suivre » ajoute une chaîne comme source ; les nouveautés sont cherchées chaque jour. Il faut une clé gratuite de l'API
+  YouTube (Réglages → Découvertes YouTube, guide de 2 minutes) ; le quota gratuit permet environ 100 recherches par jour.
 - Raccourcis : Maj+R rejouer · Maj+S coach de prononciation · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+O rōmaji · Maj+H masquer.
 
 SAUVEGARDE ET SYNCHRONISATION (Google Drive) : onglet Réglages → « Compte et synchronisation ».

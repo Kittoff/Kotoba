@@ -10,6 +10,7 @@ Usage personnel.
 - Cartes de révision à répétition espacée intégrées, export vers Anki (AnkiConnect), statistiques.
 - Coach de prononciation (Maj+S) : rejoue la phrase, enregistre ta voix, score syllabe par syllabe (Whisper local, Whisper API ou Chrome) et courbes d'intonation superposées à celle de l'acteur.
 - « Quoi regarder ensuite » : part des mots compris par vidéo ou épisode (import de saisons entières en .srt/.ass/.vtt/.zip), recommandations autour de 90 %, préparation des mots clés en cartes, vidéos « à revoir ».
+- Découvertes YouTube : à partir des vidéos et chaînes ajoutées, suggestions de vidéos et chaînes japonaises proches (API YouTube Data v3, clé gratuite de l'utilisateur).
 - Rōmaji (Hepburn à macrons) sous les sous-titres, dans le panneau de traduction et dans la fenêtre d'un mot : Maj+O.
 - Lecture sur tout le web : Maj + survol d'un mot (définition), Maj + glisser ou Maj + clic pour traduire une phrase entière.
 - Sauvegarde et synchronisation entre appareils via un fichier caché de ton Google Drive (cartes, mots, statistiques, réglages d'affichage), avec fusion des changements et garde-fous contre les suppressions massives. Il faut créer un ID client Google (guide dans l'onglet Réglages).

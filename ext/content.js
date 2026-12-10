@@ -247,6 +247,7 @@
           <button data-a="romaji" title="Rōmaji sous le japonais (Maj+O)">Ro</button>
           <button data-a="file" title="Charger un fichier .srt / .vtt / .ass">📄 Fichier</button>
           <button data-a="copy" title="Copier la phrase">⧉</button>
+          <button data-a="ytadd" title="Ajouter cette vidéo aux découvertes : Kotoba cherche des vidéos et chaînes proches" hidden>＋ Découvrir</button>
           <span class="info"></span>
         </div></div>
       <div class="side">
@@ -278,6 +279,10 @@
       const a = e.target.closest("button")?.dataset.a;
       if (a === "replay") replay();
       if (a === "coach") toggleCoach();
+      if (a === "ytadd") {
+        toast("Recherche de vidéos proches…");
+        send({ type: "ytAdd", url: location.href }).then((r) => toast(r.error ? r.error : r.duplicate ? "Déjà dans tes découvertes" : `Ajouté : ${r.videos} vidéos et ${r.channels} chaînes proches (onglet « À regarder »)`));
+      }
       if (a === "list") saveSettings({ sidebar: !settings.sidebar }), toggleSidebar(settings.sidebar);
       if (a === "dual") cycleMode();
       if (a === "furi") saveSettings({ furigana: !settings.furigana }), applyStyle(), rerender();
@@ -324,6 +329,7 @@
     rmEl.style.fontSize = Math.max(11, Math.round(settings.fontSize * 0.55)) + "px";
     rmEl.style.display = settings.romaji && !settings.frOnly ? "" : "none";
     barEl.querySelector('[data-a="romaji"]').classList.toggle("on", !!settings.romaji);
+    barEl.querySelector('[data-a="ytadd"]').hidden = !(/(^|\.)youtube\.com$/.test(location.hostname) && /^\/(watch|shorts\/)/.test(location.pathname));
     lineEl.classList.toggle("nofuri", !settings.furigana);
     lineEl.classList.toggle("nocolor", !settings.colorNew);
     const db = barEl.querySelector('[data-a="dual"]');
@@ -1770,6 +1776,7 @@
     if (src !== lastSrc) { lastSrc = src; seen.clear(); history = []; resetList(); }
     attachTrack(video);
     place();
+    if (barEl) { const yb = barEl.querySelector('[data-a="ytadd"]'), want = !(/(^|\.)youtube\.com$/.test(location.hostname) && /^\/(watch|shorts\/)/.test(location.pathname)); if (yb.hidden !== want) yb.hidden = want; }
     if (!fileCues && !track && !liveOn && (domSel || domEl)) processDom();
     if (settings.sidebar) {
       // la piste de la vidéo peut se charger après coup

@@ -1,5 +1,5 @@
 // Chrome : service worker + document caché. Firefox : page d'arrière-plan qui fait tout elle-même.
-if (typeof importScripts === "function") importScripts("common.js", "sync.js", "drive.js", "syncbg.js");
+if (typeof importScripts === "function") importScripts("common.js", "sync.js", "drive.js", "syncbg.js", "yt.js", "ytbg.js");
 const HAS_OFFSCREEN = !!(chrome.offscreen && chrome.offscreen.createDocument);
 const NO_LIVE = "La transcription automatique n'est disponible que dans Chrome (Firefox ne sait pas encore transcrire le son).";
 
@@ -43,6 +43,7 @@ function serial(fn) {
 }
 
 KotobaSyncBG.init({ serial });
+KotobaYTBG.init({ serial, analyze: async (text) => (await handle({ type: "analyze", text })).lines || [] });
 
 // Les erreurs de la synchronisation sont renvoyées à l'interface sous forme { error }
 const syncReply = (fn) => fn().catch((e) => ({ error: String((e && e.message) || e), code: e && e.code }));
@@ -50,6 +51,13 @@ const syncReply = (fn) => fn().catch((e) => ({ error: String((e && e.message) ||
 async function handle(msg) {
   switch (msg.type) {
     case "syncStatus": return KotobaSyncBG.status();
+    // Découvertes YouTube
+    case "ytStatus": return KotobaYTBG.status();
+    case "ytSetKey": return syncReply(() => KotobaYTBG.setKey(msg.key));
+    case "ytAdd": return syncReply(() => KotobaYTBG.addSeed(msg.url));
+    case "ytRemove": return syncReply(() => KotobaYTBG.removeSeed(msg.key));
+    case "ytRefresh": return syncReply(() => KotobaYTBG.refresh(!!msg.force));
+    case "ytHide": return KotobaYTBG.hide(msg.id);
     case "syncSetClientId": return KotobaSyncBG.setClientId(msg.clientId);
     case "syncConnect": return syncReply(() => KotobaSyncBG.connect({ clientId: msg.clientId }));
     case "syncNow": return syncReply(() => KotobaSyncBG.run({ interactive: true, force: !!msg.force }));

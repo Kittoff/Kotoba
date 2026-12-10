@@ -306,6 +306,7 @@ $("restore").onchange = async () => {
 
 chrome.storage.onChanged.addListener(async (ch) => {
   if (Object.keys(ch).every((k) => k.startsWith("sync"))) { drawSync(); return; }
+  if (Object.keys(ch).every((k) => k.startsWith("yt"))) { if (location.hash.startsWith("#regarder")) drawYT(); return; }
   await load(); if (!$("reviser").classList.contains("on") || !cur) showTab(); else drawStats(); });
 // ---------- Compte et synchronisation (Google Drive) ----------
 const send = (m) => chrome.runtime.sendMessage(m);
@@ -413,6 +414,7 @@ async function drawLibrary() {
     html += `<details class="lgrp" open><summary>${libEsc(g)} <span class="muted" style="font-weight:400">· ${list.length} vidéo${list.length > 1 ? "s" : ""} · ${Math.round(avg * 100)} % en moyenne</span></summary>${list.map(libRow).join("")}</details>`;
   }
   $("libAll").innerHTML = html;
+  drawYT();
   const want = (location.hash.split("/")[1] || "");
   if (want && $("libPrep").dataset.k !== want && lib.some((e) => e.key === want)) openPrep(want);
 }
@@ -507,5 +509,78 @@ $("libFiles").onchange = () => { const f = [...$("libFiles").files]; $("libFiles
 addEventListener("dragover", (e) => { if (location.hash.startsWith("#regarder") && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); document.body.classList.add("drop"); } });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
 addEventListener("drop", (e) => { if (!location.hash.startsWith("#regarder")) return; e.preventDefault(); document.body.classList.remove("drop"); const f = [...(e.dataTransfer?.files || [])]; if (f.length) libImport(f); });
+
+// ---------- Découvertes YouTube ----------
+const fmtDur = (s) => (!s ? "" : s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
+const fmtNum = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " M" : n >= 1e3 ? Math.round(n / 1e3) + " k" : String(n || 0));
+let ytShowAll = false, ytNote = null;
+async function drawYT() {
+  const box = $("ytBox");
+  const st = await send({ type: "ytStatus" }).catch(() => ({}));
+  if (!st.hasKey) {
+    box.innerHTML = `<h3>Découvertes YouTube</h3><div class="card" style="padding:16px">Ajoute une vidéo ou une chaîne YouTube que tu aimes, et Kotoba cherchera des vidéos et des chaînes japonaises proches. Il faut d'abord une clé gratuite de l'API YouTube : <a href="#reglages" style="color:#93c5fd" onclick="setTimeout(()=>document.getElementById('ytset').scrollIntoView(),50)">Réglages → Découvertes YouTube</a>.</div>`;
+    return;
+  }
+  const d = await chrome.storage.local.get(["ytSeeds", "ytDisc", "ytHide", "ytVidChan"]);
+  const seeds = d.ytSeeds || [], disc = d.ytDisc || { videos: {}, channels: {} }, hide = d.ytHide || {}, vc = d.ytVidChan || {};
+  // compréhension moyenne par chaîne, d'après les vidéos YouTube de la bibliothèque
+  const per = {};
+  for (const e of lib) {
+    const p = KotobaYT.parseUrl(e.url || ""), ch = p && p.type === "video" && vc[p.id];
+    if (!ch) continue;
+    (per[ch] = per[ch] || []).push(kCoverage(e.counts, data.words).pct);
+  }
+  const chanPct = Object.fromEntries(Object.entries(per).map(([k, a]) => [k, a.reduce((x, y) => x + y, 0) / a.length]));
+  const seedIds = new Set(seeds.map((s) => s.id));
+  const libVids = new Set(Object.keys(vc));
+  const seedTitle = Object.fromEntries(seeds.map((s) => [s.key, s.title]));
+  const vids = Object.values(disc.videos).filter((v) => !hide[v.id] && !seedIds.has(v.id) && !libVids.has(v.id))
+    .map((v) => Object.assign({ r: KotobaYT.scoreVideo(v, chanPct) }, v)).filter((v) => v.r.score > -0.5).sort((a, b) => b.r.score - a.r.score);
+  const chans = Object.values(disc.channels).filter((c) => !hide[c.id] && !seedIds.has(c.id))
+    .map((c) => Object.assign({ r: KotobaYT.scoreChannel(c, chanPct) }, c)).filter((c) => c.r.score > -0.5).sort((a, b) => b.r.score - a.r.score).slice(0, 6);
+  const why = (o) => {
+    const f = (o.from || [])[0], src = f && seedTitle[f.seed];
+    const base = f && f.kind === "channel" ? `même chaîne que « ${src} »` : src ? `proche de « ${src} »` : "";
+    return [base, ...o.r.reasons].filter(Boolean).slice(0, 3).map(libEsc).join(" · ");
+  };
+  const shown = ytShowAll ? vids.slice(0, 60) : vids.slice(0, 12);
+  box.innerHTML = `<h3>Découvertes YouTube</h3>
+    <p class="muted">Ajoute une vidéo ou une chaîne japonaise que tu aimes : Kotoba cherche les autres vidéos de la chaîne et des contenus proches. Les nouveautés sont recherchées chaque jour. Le pourcentage exact d'une vidéo s'affiche quand tu l'ouvres avec des sous-titres.</p>
+    <div class="ytadd"><input type="text" id="ytUrl" placeholder="Lien d'une vidéo ou d'une chaîne YouTube (ou @nom)"><button class="primary" id="ytAddBtn">Ajouter</button><button id="ytRefresh" title="Rechercher les nouveautés de toutes les sources">Actualiser</button></div>
+    <div class="muted" id="ytMsg">${ytNote && Date.now() - ytNote.at < 15000 ? libEsc(ytNote.text) : `${st.searchesLeft} recherche${st.searchesLeft > 1 ? "s" : ""} restante${st.searchesLeft > 1 ? "s" : ""} aujourd'hui`}</div>
+    ${seeds.length ? `<div class="chips">${seeds.map((s) => `<span title="${s.kw && s.kw.length ? "Mots-clés : " + libEsc(s.kw.join(", ")) : ""}">${s.type === "channel" ? "📺" : "▶"} ${libEsc(s.title)}<button data-yrm="${s.key}" title="Retirer cette source">✕</button></span>`).join("")}</div>` : ""}
+    ${chans.length ? `<h3 style="margin-top:14px">Chaînes à découvrir</h3><div class="ygrid">${chans.map((c) => `<div class="ycard"><div class="ychan"><img src="${libEsc(c.thumb)}" alt="" loading="lazy"><div><div class="yt">${libEsc(c.title)}</div><small>${fmtNum(c.subs)} abonnés · ${fmtNum(c.videos)} vidéos</small></div></div><div class="yb"><span class="yr">${why(c)}</span><div class="ya"><button data-yopen="https://www.youtube.com/channel/${c.id}">Ouvrir</button><button data-yfollow="${c.id}">＋ Suivre</button><button class="x" data-yhide="${c.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>` : ""}
+    ${vids.length ? `<h3 style="margin-top:14px">Vidéos à découvrir</h3><div class="ygrid">${shown.map((v) => `<div class="ycard"><img src="${libEsc(v.thumb)}" alt="" loading="lazy"><div class="yb"><div class="yt" title="${libEsc(v.title)}">${libEsc(v.title)}</div><small>${libEsc(v.channelTitle)} · ${fmtDur(v.dur)}${v.views ? " · " + fmtNum(v.views) + " vues" : ""}</small><span class="yr">${why(v)}</span><div class="ya"><button class="primary" data-yopen="https://www.youtube.com/watch?v=${v.id}">Regarder</button><button class="x" data-yhide="${v.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>${vids.length > shown.length ? `<button id="ytMore">Afficher plus (${vids.length - shown.length})</button>` : ""}` : seeds.length ? `<p class="muted">Pas encore de suggestions : clique sur « Actualiser ».</p>` : ""}`;
+}
+const ytSay = (t) => { ytNote = { text: t, at: Date.now() }; const m = $("ytMsg"); if (m) m.textContent = t; };
+async function ytDo(label, msg, okText) {
+  ytSay(label);
+  const r = await send(msg).catch((e) => ({ error: String(e.message || e) }));
+  if (r && r.error) { ytSay(r.error); return r; }
+  await drawYT();
+  if (okText) ytSay(okText(r));
+  return r;
+}
+$("ytBox").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  if (b.id === "ytAddBtn") {
+    const url = $("ytUrl").value.trim();
+    if (!url) return ytSay("Colle d'abord le lien d'une vidéo ou d'une chaîne YouTube.");
+    ytDo("Recherche de contenus proches…", { type: "ytAdd", url }, (r) => r.duplicate ? "Cette source est déjà dans ta liste." : `Ajouté : ${r.videos} vidéos et ${r.channels} chaînes trouvées${r.searched ? "" : " (recherches du jour épuisées : seulement la chaîne elle-même)"}.`);
+  } else if (b.id === "ytRefresh") ytDo("Actualisation…", { type: "ytRefresh", force: true }, (r) => `${r.done} source${r.done > 1 ? "s" : ""} actualisée${r.done > 1 ? "s" : ""}${r.left ? ` · ${r.left} en attente de quota (demain)` : ""}.`);
+  else if (b.id === "ytMore") { ytShowAll = true; drawYT(); }
+  else if (b.dataset.yrm) ytDo("Suppression…", { type: "ytRemove", key: b.dataset.yrm });
+  else if (b.dataset.yhide) { b.closest(".ycard").remove(); send({ type: "ytHide", id: b.dataset.yhide }); }
+  else if (b.dataset.yopen) window.open(b.dataset.yopen, "_blank", "noopener");
+  else if (b.dataset.yfollow) ytDo("Ajout de la chaîne…", { type: "ytAdd", url: b.dataset.yfollow }, (r) => `Chaîne suivie : ${r.videos} vidéos et ${r.channels} chaînes trouvées.`);
+});
+$("ytBox").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ytUrl") $("ytAddBtn").click(); });
+$("ytKeySave").onclick = async () => {
+  $("ytKeyMsg").textContent = "Test de la clé…";
+  const r = await send({ type: "ytSetKey", key: $("ytKey").value });
+  $("ytKeyMsg").textContent = r.error ? r.error : $("ytKey").value.trim() ? "Clé enregistrée ✓" : "Clé supprimée.";
+};
+chrome.storage.local.get("ytCfg").then((d) => { if (d.ytCfg && d.ytCfg.key) $("ytKey").value = d.ytCfg.key; });
 
 load().then(showTab);
