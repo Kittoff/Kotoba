@@ -82,7 +82,7 @@ async function handle(msg) {
     case "stat":
       return serial(async () => {
         const patch = {};
-        for (const k of ["watch", "lookups", "reviews", "again"]) if (msg[k]) patch[k] = msg[k];
+        for (const k of ["watch", "lookups", "reviews", "again", "shadow"]) if (msg[k]) patch[k] = msg[k];
         await bumpStats(patch);
         return { ok: true };
       });
@@ -139,15 +139,91 @@ async function handle(msg) {
       if (msg.type === "liveState") chrome.action.setBadgeText({ tabId: msg.tabId, text: msg.on ? "REC" : "" }).catch(() => {});
       return { ok: true };
 
+    // Coach de prononciation : micro et transcription dans le document caché
+    case "coachStart": {
+      if (!HAS_OFFSCREEN) return { error: "Le coach de prononciation n'est disponible que dans Chrome pour l'instant.", code: "engine" };
+      await ensureOffscreen();
+      return chrome.runtime.sendMessage({ ...msg, target: "offscreen", engine: await coachEngine() });
+    }
+    case "coachStop":
+    case "coachCancel":
+    case "coachPlay":
+      if (!HAS_OFFSCREEN || !(await chrome.offscreen.hasDocument())) return { error: "Rien en cours." };
+      return chrome.runtime.sendMessage({ ...msg, target: "offscreen" });
+    case "coachEvent":
+      chrome.tabs.sendMessage(msg.tabId, msg).catch(() => {});
+      return { ok: true };
+    case "openMicPerm":
+      await chrome.windows.create({ url: chrome.runtime.getURL("mic.html"), type: "popup", width: 480, height: 420 });
+      return { ok: true };
+
+    // Bibliothèque : une clé de stockage par vidéo (les onglets ne reçoivent que ce qui change)
+    case "libSave":
+      return serial(async () => {
+        const list = msg.entries || [msg.entry];
+        const { libIdx, words } = await chrome.storage.local.get(["libIdx", "words"]);
+        const idx = libIdx || [];
+        const keys = list.map((e) => kLibKey(e.id));
+        const old = await chrome.storage.local.get(keys);
+        const set = {};
+        list.forEach((e, i) => {
+          const k = keys[i], o = old[k];
+          const now = Date.now();
+          const v = Object.assign({}, o || {}, e, {
+            key: k,
+            added: (o && o.added) || now,
+            seen: e.source === "import" ? (o && o.seen) || 0 : now,
+            watched: !!((o && o.watched) || e.watched),
+            group: (o && o.group) || e.group || "",
+            pctFirst: o && o.pctFirst != null ? o.pctFirst : kCoverage(e.counts, words || {}).pct,
+          });
+          set[k] = v;
+          if (!idx.includes(k)) idx.push(k);
+        });
+        set.libIdx = idx;
+        await chrome.storage.local.set(set);
+        return { ok: true, keys };
+      });
+    case "libUpdate":
+      return serial(async () => {
+        const k = msg.key || kLibKey(msg.id), d = await chrome.storage.local.get(k);
+        if (!d[k]) return { error: "introuvable" };
+        const patch = Object.assign({}, msg.patch);
+        // compréhension au moment où la vidéo a été vue : sert à montrer les progrès (« à revoir »)
+        if (patch.watched && !d[k].watched) patch.pctWatched = kCoverage(d[k].counts, (await chrome.storage.local.get("words")).words || {}).pct;
+        if (patch.watched === false) patch.pctWatched = null;
+        await chrome.storage.local.set({ [k]: Object.assign(d[k], patch) });
+        return { ok: true };
+      });
+    case "libDelete":
+      return serial(async () => {
+        const { libIdx } = await chrome.storage.local.get("libIdx");
+        await chrome.storage.local.remove(msg.keys);
+        await chrome.storage.local.set({ libIdx: (libIdx || []).filter((k) => !msg.keys.includes(k)) });
+        return { ok: true };
+      });
+
     case "openReview":
-      chrome.tabs.create({ url: chrome.runtime.getURL("review.html") });
+      chrome.tabs.create({ url: chrome.runtime.getURL("review.html" + (msg.hash ? "#" + msg.hash : "")) });
       return { ok: true };
   }
   return { error: "message inconnu" };
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+// Moteur de transcription du coach : Whisper local s'il est prêt, sinon l'API si c'est le moteur choisi, sinon Chrome
+async function coachEngine() {
+  const { settings } = await chrome.storage.local.get("settings");
+  const S = settings || {};
+  const L = await kGetLocal();
+  if (L.ready && L.ready === L.model + "|" + L.quality) return { engine: "local", local: { model: L.model, quality: L.quality }, preview: L.preview };
+  const W = await kGetWhisper();
+  if (S.transcribeEngine === "whisper" && W.key) return { engine: "whisper", whisper: { key: W.key, url: W.url, model: W.model }, preview: W.preview };
+  return { engine: "chrome" };
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.target === "offscreen") return false;
+  if (/^coach(Start|Stop|Cancel|Play)$/.test(msg.type) && sender.tab) msg.tabId = sender.tab.id;
   handle(msg).then(sendResponse, (e) => sendResponse({ error: String(e.message || e) }));
   return true;
 });
@@ -156,7 +232,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 async function injectAll() {
   const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*", "file:///*"] });
   for (const t of tabs) {
-    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: chrome.runtime.getManifest().content_scripts[0].js }).catch(() => {});
   }
 }
 

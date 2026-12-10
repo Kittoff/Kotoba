@@ -2,7 +2,7 @@
 kotobaEngine.load();
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg.target !== "offscreen" || /^live/.test(msg.type)) return false;
+  if (msg.target !== "offscreen" || /^(live|coach)/.test(msg.type)) return false;
   kotobaEngine.handle(msg).then(sendResponse, (e) => sendResponse({ error: String(e) }));
   return true;
 });
@@ -272,6 +272,188 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg.type === "liveConfig") { if (msg.monitor !== undefined) setMonitor(!!msg.monitor); return { ok: true }; }
     if (msg.type === "liveStop") { await liveStop(); return { ok: true }; }
     if (msg.type === "liveStatus") return { on: !!live, tabId: live && live.tabId, iso: live && live.iso, monitoring: live && live.monitoring, vad: live ? Math.round(live.vad * 100) : 0, level: live && live.level, underruns: live ? live.underruns : 0, maxGap: live ? Math.round(live.maxGap) : 0, engine: live && live.engine, whisper: live && live.whisper ? Object.assign({ down: whisperDown(live.whisper), loading: !!live.whisper.client.loading }, live.whisper.client.stats) : null };
+  })().then(sendResponse, (e) => sendResponse({ error: String(e.message || e) }));
+  return true;
+});
+
+// ---------- Coach de prononciation : enregistrement du micro, intonation et transcription ----------
+// Le micro appartient à l'extension (autorisé une fois dans mic.html), pas aux sites visités.
+let coach = null, coachLast = null, coachPlayer = null;
+
+function coachPost(ev) {
+  if (!coach) return;
+  chrome.runtime.sendMessage(Object.assign({ type: "coachEvent", tabId: coach.tabId, id: coach.id }, ev)).catch(() => {});
+}
+
+async function coachStart(msg) {
+  await coachCancel();
+  let stream;
+  // Le document caché ne peut pas afficher la demande d'autorisation : sans accord préalable (mic.html), on le dit tout de suite
+  try {
+    const perm = await navigator.permissions.query({ name: "microphone" });
+    if (perm.state !== "granted") return { error: "Kotoba n'a pas encore le droit d'utiliser ton micro.", code: "micperm" };
+  } catch {}
+  try {
+    stream = await Promise.race([
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }),
+      new Promise((_, no) => setTimeout(() => no(Object.assign(new Error("délai dépassé"), { name: "NotAllowedError" })), 8000)),
+    ]);
+  } catch (e) {
+    const n = e && e.name;
+    if (n === "NotAllowedError" || n === "SecurityError") return { error: "Kotoba n'a pas encore le droit d'utiliser ton micro.", code: "micperm" };
+    if (n === "NotFoundError" || n === "OverconstrainedError") return { error: "Aucun micro trouvé.", code: "nomic" };
+    return { error: "Micro indisponible : " + (e.message || n), code: "nomic" };
+  }
+  const ctx = new AudioContext({ sampleRate: 48000 });
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  const c = coach = {
+    id: msg.id, tabId: msg.tabId, ctx, stream, proc, chunks: [], t0: performance.now(), engine: msg.engine || { engine: "chrome" },
+    maxSec: Math.min(30, Math.max(4, msg.maxSec || 10)), floor: null, speechRun: 0, started: false, silent: 0, lastLevel: 0,
+    finals: "", interim: "", rec: null, recEnded: null, done: false,
+  };
+  const blockSec = 4096 / 48000;
+  proc.onaudioprocess = (e) => {
+    if (coach !== c || c.done) return;
+    const x = Float32Array.from(e.inputBuffer.getChannelData(0));
+    c.chunks.push(x);
+    let s = 0;
+    for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+    const rms = Math.sqrt(s / x.length);
+    const el = (performance.now() - c.t0) / 1000;
+    if (el < 0.35) { c.floor = c.floor == null ? rms : Math.min(c.floor, rms); return; }
+    const thr = Math.max(0.012, (c.floor || 0.003) * 3.2);
+    if (rms > thr) { c.speechRun++; c.silent = 0; if (c.speechRun >= 3) c.started = true; } else { c.speechRun = 0; c.silent += blockSec; }
+    const now = performance.now();
+    if (now - c.lastLevel > 90) { c.lastLevel = now; coachPost({ ev: "level", level: Math.min(1, rms / 0.15), speaking: rms > thr, sec: el }); }
+    if (c.started && c.silent >= 1.2) coachFinish("silence");
+    else if (!c.started && el > 7) coachFinish("nothing");
+    else if (el >= c.maxSec) coachFinish("max");
+  };
+  // Reconnaissance de Chrome en direct : moteur principal, ou filet de sécurité si l'aperçu est permis
+  const E = c.engine;
+  if (E.engine === "chrome" || E.preview !== false) {
+    try {
+      const R = self.SpeechRecognition || self.webkitSpeechRecognition;
+      const rec = new R();
+      rec.lang = "ja-JP"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+      rec.onresult = (e) => {
+        let fin = "", inter = "";
+        for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else inter += r[0].transcript; }
+        c.finals = fin; c.interim = inter;
+      };
+      c.recEnded = new Promise((ok) => { rec.onend = ok; rec.onerror = () => {}; });
+      rec.start(stream.getAudioTracks()[0]);
+      c.rec = rec;
+    } catch (e) {
+      c.rec = null;
+      if (E.engine === "chrome") { await coachCancel(); return { error: "La reconnaissance vocale de Chrome est indisponible (Chrome 135 ou plus récent requis).", code: "engine" }; }
+    }
+  }
+  return { ok: true, engine: E.engine };
+}
+
+function coachRelease(c) {
+  c.proc.onaudioprocess = null;
+  c.stream.getTracks().forEach((t) => t.stop());
+  c.ctx.close().catch(() => {});
+}
+
+async function coachFinish(reason) {
+  const c = coach;
+  if (!c || c.done) return;
+  c.done = true;
+  coachRelease(c);
+  const n = c.chunks.reduce((a, x) => a + x.length, 0), pcm = new Float32Array(n);
+  let o = 0;
+  for (const x of c.chunks) { pcm.set(x, o); o += x.length; }
+  coachLast = { pcm, sr: 48000 };
+  const dur = n / 48000;
+  coachPost({ ev: "stopped", reason, dur });
+  if (reason === "nothing" && !c.started) {
+    try { c.rec && c.rec.abort(); } catch {}
+    coachPost({ ev: "result", text: "", nothing: true, dur });
+    coach = null;
+    return;
+  }
+  const pitch = Array.from(KotobaPitch.f0(pcm, 48000), (v) => Math.round(v * 10) / 10);
+  let text = "", engine = c.engine.engine, note = "";
+  try {
+    if (engine === "local" || engine === "whisper") text = await coachWhisper(c, pcm, dur);
+  } catch (e) {
+    note = String(e.message || e);
+  }
+  if (c.rec) {
+    try { c.rec.stop(); } catch {}
+    await Promise.race([c.recEnded, new Promise((ok) => setTimeout(ok, 4000))]);
+  }
+  if (!text && c.rec) {
+    text = (c.finals + c.interim).trim();
+    if (text && engine !== "chrome") { note = (note ? note + " " : "") + "Texte de la reconnaissance de Chrome utilisé à la place."; engine = "chrome"; }
+  }
+  coachPost({ ev: "result", text, engine, note, pitch, dur });
+  if (coach === c) coach = null;
+}
+
+function coachWhisper(c, pcm, dur) {
+  const E = c.engine;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Whisper ne répond pas.")), E.engine === "local" ? 90000 : 30000);
+    const end = (f, v) => { clearTimeout(timer); f(v); };
+    const hooks = {
+      onText: (t) => end(resolve, t),
+      onEmpty: () => end(resolve, ""),
+      onError: (m, fatal) => { if (fatal !== false) end(reject, new Error(m)); },
+    };
+    const job = { pcm, dur, startWall: Date.now(), meanVad: 1 };
+    if (E.engine === "local") {
+      const h = localHost();
+      clearTimeout(h.idleTimer);
+      const lo = E.local || {};
+      const client = new KotobaWhisper.LocalWhisperClient({ model: lo.model || undefined, quality: lo.quality || undefined, lang: "ja" }, hooks, h);
+      client.ready.then(() => { if (!client.disabled) client.enqueue(job); }).finally(() => { if (!live) h.idleStop(5 * 60000); });
+    } else {
+      const w = E.whisper || {};
+      new KotobaWhisper.WhisperClient({ key: w.key, url: w.url || undefined, model: w.model || undefined, lang: "ja" }, hooks).enqueue(job);
+    }
+  });
+}
+
+async function coachCancel() {
+  const c = coach;
+  coach = null;
+  if (!c) return;
+  c.done = true;
+  try { c.rec && c.rec.abort(); } catch {}
+  coachRelease(c);
+}
+
+let playCtx = null;
+async function coachPlay() {
+  if (!coachLast) return { error: "Rien à écouter." };
+  if (coachPlayer) { try { coachPlayer.stop(); } catch {} }
+  playCtx = playCtx || new AudioContext({ sampleRate: 48000 });
+  if (playCtx.state === "suspended") await playCtx.resume();
+  const b = playCtx.createBuffer(1, coachLast.pcm.length, coachLast.sr);
+  b.copyToChannel(coachLast.pcm, 0);
+  const s = playCtx.createBufferSource();
+  s.buffer = b;
+  s.connect(playCtx.destination);
+  s.start();
+  coachPlayer = s;
+  return { ok: true, dur: b.duration };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.target !== "offscreen" || !/^coach/.test(msg.type)) return false;
+  (async () => {
+    if (msg.type === "coachStart") return coachStart(msg);
+    if (msg.type === "coachStop") { if (coach && !coach.done) coachFinish("manual"); return { ok: true }; }
+    if (msg.type === "coachCancel") { await coachCancel(); return { ok: true }; }
+    if (msg.type === "coachPlay") return coachPlay();
+    return { error: "inconnu" };
   })().then(sendResponse, (e) => sendResponse({ error: String(e.message || e) }));
   return true;
 });

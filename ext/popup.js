@@ -53,6 +53,16 @@ async function init() {
   $("due").textContent = cards.filter((c) => c.due <= now).length;
   $("ncards").textContent = cards.length;
   $("nknown").textContent = Object.values(words).filter((s) => s === "known").length;
+  // Quoi regarder ensuite : l'épisode non vu le plus proche de 90 % de compréhension
+  kGetLibrary().then((lib) => {
+    const todo = lib.filter((e) => !e.watched).map((e) => ({ e, p: kCoverage(e.counts, words).pct })).filter((x) => x.p >= 0.75);
+    if (!todo.length) return;
+    todo.sort((a, b) => Math.abs(a.p - 0.91) - Math.abs(b.p - 0.91));
+    const { e, p } = todo[0], el = $("nextLine");
+    el.hidden = false;
+    el.innerHTML = `▶ <b>À regarder ensuite</b> : ${kEsc(e.title)} <span style="color:#86efac">— ${Math.round(p * 100)} % compris</span>`;
+    el.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("review.html#regarder" + (p < 0.9 ? "/" + e.key : "")) });
+  }).catch(() => {});
   chrome.runtime.sendMessage({ type: "syncStatus" }).then((s) => {
     if (!s || !s.connected) return;
     const bad = s.blocked ? "en pause : confirmation nécessaire" : s.needsAuth ? "reconnexion nécessaire" : s.lastError ? "erreur" : "";

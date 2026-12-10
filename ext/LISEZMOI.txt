@@ -58,7 +58,20 @@ UTILISATION
 - Rōmaji : interrupteur « Rōmaji sous le japonais » dans la fenêtre Kotoba, bouton « Ro » de la barre des sous-titres ou Maj+O.
   Une ligne de rōmaji s'ajoute sous le japonais (seul, ou avec la traduction), dans le panneau de traduction Maj + glisser et dans la
   fenêtre d'un mot. Hepburn avec macrons (tōkyō) ; は/を/へ se lisent wa/o/e quand ce sont des particules.
-- Raccourcis : Maj+R rejouer · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+O rōmaji · Maj+H masquer.
+- Coach de prononciation (Maj+S ou bouton « 🎤 Répéter » sous les sous-titres) : la vidéo se met en pause, « Original »
+  rejoue la phrase, puis tu la répètes au micro. Kotoba affiche un score syllabe par syllabe (ce que la reconnaissance vocale a
+  compris : vert = bien entendu, orange = autre son, rouge = pas entendu) et superpose la mélodie de ta voix à celle de la
+  vidéo. ◀ ▶ passent à la phrase précédente ou suivante pour travailler une scène entière (shadowing).
+  La première fois, une petite fenêtre demande l'accès au micro. Transcription : Whisper local s'il est téléchargé (rien ne
+  quitte ton ordinateur), sinon Whisper API si c'est ton moteur, sinon la reconnaissance de Chrome. Chrome seulement.
+  La courbe de la vidéo n'est pas disponible sur les vidéos protégées (Netflix…), et Netflix ne permet pas de rejouer un passage.
+- Quoi regarder ensuite (onglet « À regarder ») : pour chaque vidéo ou épisode, la part des mots prononcés que tu connais
+  déjà (vers 90 % : idéal). Les vidéos regardées avec des sous-titres complets (fichier ou piste) s'ajoutent toutes seules et
+  une bannière annonce ce pourcentage au début. Importe aussi les sous-titres d'une saison entière (.srt, .ass, .vtt ou .zip)
+  pour savoir quel épisode est à ta portée ; « Préparer » liste les mots clés de l'épisode pour en faire des cartes avant de le
+  regarder, et « À revoir » montre les vidéos devenues plus faciles depuis que tu les as vues. La bibliothèque reste sur cet
+  ordinateur (elle n'est pas synchronisée).
+- Raccourcis : Maj+R rejouer · Maj+S coach de prononciation · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+O rōmaji · Maj+H masquer.
 
 SAUVEGARDE ET SYNCHRONISATION (Google Drive) : onglet Réglages → « Compte et synchronisation ».
 Tes cartes, tes mots, tes statistiques (et, si tu veux, tes réglages d'affichage) sont enregistrés dans un fichier caché de ton

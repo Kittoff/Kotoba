@@ -144,3 +144,52 @@ async function kGetLocal() {
   const { whisperLocal } = await chrome.storage.local.get("whisperLocal");
   return Object.assign({}, KOTOBA_LOCAL_DEFAULTS, whisperLocal || {});
 }
+
+// ---------- Bibliothèque « Quoi regarder ensuite » ----------
+// Couverture lexicale d'une vidéo : part des mots prononcés (occurrences) que tu connais déjà.
+// counts : { lemme: nombre d'occurrences } ; renvoie aussi combien de mots apprendre pour atteindre l'objectif (90 %).
+function kCoverage(counts, words, target = 0.9) {
+  let total = 0, known = 0;
+  const unk = [];
+  for (const [l, c] of Object.entries(counts || {})) {
+    total += c;
+    const s = words && words[l];
+    if (s === "known" || s === "ignored") known += c;
+    else unk.push([l, c]);
+  }
+  unk.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  let need = 0, acc = known;
+  for (const [, c] of unk) { if (!total || acc / total >= target) break; acc += c; need++; }
+  return { pct: total ? known / total : 0, total, unique: Object.keys(counts || {}).length, unknown: unk.length, need, top: unk };
+}
+// Niveau de difficulté d'après la couverture
+function kCoverageLabel(pct) {
+  if (pct >= 0.95) return { cls: "easy", text: "facile" };
+  if (pct >= 0.88) return { cls: "ideal", text: "idéal" };
+  if (pct >= 0.8) return { cls: "challenge", text: "défi" };
+  return { cls: "hard", text: "difficile" };
+}
+// Lignes analysées -> { counts, ex } (ex : indice de la première ligne où apparaît chaque lemme)
+function kLemmaCounts(analyzedLines) {
+  const counts = {}, ex = {};
+  analyzedLines.forEach((lines, i) => {
+    for (const line of lines || []) for (const t of line) {
+      if (t.kind !== "word" || !t.base) continue;
+      counts[t.base] = (counts[t.base] || 0) + 1;
+      if (ex[t.base] === undefined) ex[t.base] = i;
+    }
+  });
+  return { counts, ex };
+}
+function kLibKey(id) {
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) h = ((h * 33) ^ id.charCodeAt(i)) >>> 0;
+  return "lib:" + h.toString(36) + id.length.toString(36);
+}
+async function kGetLibrary() {
+  const { libIdx } = await chrome.storage.local.get("libIdx");
+  const keys = libIdx || [];
+  if (!keys.length) return [];
+  const d = await chrome.storage.local.get(keys);
+  return keys.map((k) => d[k]).filter(Boolean);
+}

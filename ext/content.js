@@ -96,7 +96,7 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) flushStats(); });
 
   // ---------- Interface (Shadow DOM, isolée du site) ----------
-  let host, root, wrapEl, lineEl, rmEl, trEl, barEl, popEl, infoEl, fileInput, sideEl, listEl, sideInfoEl, selEl;
+  let host, root, wrapEl, lineEl, rmEl, trEl, barEl, coachEl, popEl, infoEl, fileInput, sideEl, listEl, sideInfoEl, selEl;
   const CSS = `
     :host { all: initial; }
     .wrap { position: fixed; z-index: 2147483646; pointer-events: none; display: flex; flex-direction: column; align-items: center; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; }
@@ -182,6 +182,40 @@
     .ctx { margin-top: 8px; font-size: 13px; color: #9ca3af; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; }
     .ctx b { color: #fde68a; font-weight: 600; }
     .muted { color: #9ca3af; }
+    .libban { position: fixed; z-index: 2147483644; pointer-events: auto; display: none; align-items: center; gap: 10px; flex-wrap: wrap; max-width: min(640px, calc(100vw - 24px)); box-sizing: border-box; background: rgba(15,23,42,.95); color: #f3f4f6; border: 1px solid #334155; border-radius: 12px; padding: 10px 14px; font: 14px/1.4 system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+    .libban.show { display: flex; }
+    .libban b.p { font-size: 20px; }
+    .libban button { background: #1f2937; color: #f3f4f6; border: 1px solid #374151; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
+    .libban button.primary { background: #2563eb; border-color: #2563eb; }
+    .coach { position: fixed; z-index: 2147483645; pointer-events: auto; display: none; width: 460px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; background: #0f172a; color: #f3f4f6; border: 1px solid #334155; border-radius: 14px; box-shadow: 0 16px 50px rgba(0,0,0,.55); padding: 12px 14px 14px; font-family: system-ui, "Noto Sans JP", sans-serif; font-size: 14px; line-height: 1.45; }
+    .coach.show { display: block; }
+    .coach header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .coach header b { flex: 1; font-size: 15px; }
+    .coach button { background: #1f2937; color: #f3f4f6; border: 1px solid #374151; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; cursor: pointer; }
+    .coach button:hover:not(:disabled) { background: #374151; }
+    .coach button:disabled { opacity: .45; cursor: default; }
+    .coach button.primary { background: #2563eb; border-color: #2563eb; }
+    .coach button.rec { background: #dc2626; border-color: #dc2626; }
+    .coach .ct { font-size: 22px; line-height: 2.1; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; word-break: break-all; }
+    .coach .crm { color: #bae6fd; font-size: 14px; margin-top: -4px; }
+    .coach .ct .t.ok { color: #86efac; } .coach .ct .t.part { color: #fcd34d; } .coach .ct .t.miss { color: #fca5a5; text-decoration: underline wavy #f87171 1px; }
+    .coach .cb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
+    .coach label { font-size: 12.5px; color: #9ca3af; display: flex; gap: 5px; align-items: center; cursor: pointer; }
+    .coach .cm { height: 6px; background: #1f2937; border-radius: 3px; overflow: hidden; margin: 6px 0; visibility: hidden; }
+    .coach .cm i { display: block; height: 100%; width: 0; background: #22c55e; transition: width .08s; }
+    .coach .cm.on { visibility: visible; }
+    .coach .cs { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+    .coach .cs .sc { font-size: 30px; font-weight: 700; }
+    .coach .heard { color: #cbd5e1; margin: 2px 0 6px; }
+    .coach .mo { display: flex; flex-wrap: wrap; gap: 3px 8px; margin: 6px 0; }
+    .coach .mo span.w { display: inline-flex; gap: 1px; }
+    .coach .mo i { font-style: normal; font-size: 15px; padding: 1px 3px; border-radius: 4px; background: #14532d; }
+    .coach .mo i.sub { background: #78350f; } .coach .mo i.del { background: #7f1d1d; text-decoration: line-through; }
+    .coach svg { display: block; width: 100%; height: 120px; background: #111827; border-radius: 8px; margin-top: 8px; }
+    .coach .lg { font-size: 12px; color: #9ca3af; display: flex; gap: 14px; margin-top: 4px; }
+    .coach .lg b { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+    .coach .msg { color: #fcd34d; margin: 6px 0; }
+    .coach .hint { color: #94a3b8; font-size: 12px; margin-top: 8px; }
     .sel { position: fixed; z-index: 2147483646; pointer-events: auto; display: none; width: 420px; max-width: calc(100vw - 16px); max-height: 70vh; overflow: auto; box-sizing: border-box; background: #111827; color: #f3f4f6; border: 1px solid #374151; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.5); padding: 12px 14px; font-family: system-ui, "Noto Sans JP", sans-serif; font-size: 14px; line-height: 1.5; }
     .sel.show { display: block; }
     .sel .sx { font-size: 20px; line-height: 2; word-break: break-all; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif; }
@@ -206,6 +240,7 @@
       <div class="wrap off"><div class="line"></div><div class="rm"></div><div class="trl"></div>
         <div class="bar">
           <button data-a="replay" title="Revoir la phrase (Maj+R)">↺ Rejouer</button>
+          <button data-a="coach" title="Coach de prononciation : répète la phrase (Maj+S)">🎤 Répéter</button>
           <button data-a="list" title="Liste des sous-titres (Maj+L)">☰ Liste</button>
           <button data-a="dual" title="Japonais / japonais + français / français seulement (Maj+T)">JA</button>
           <button data-a="furi" title="Furigana (Maj+F)">あ</button>
@@ -221,6 +256,8 @@
           <div class="sinfo"></div></header>
         <div class="list"></div>
       </div>
+      <div class="coach"></div>
+      <div class="libban"></div>
       <div class="sel"></div>
       <div class="pop"></div>
       <input type="file" accept=".srt,.vtt,.ass,.ssa,.txt" hidden>`;
@@ -231,6 +268,7 @@
     barEl = root.querySelector(".bar");
     popEl = root.querySelector(".pop");
     selEl = root.querySelector(".sel");
+    coachEl = root.querySelector(".coach");
     infoEl = root.querySelector(".info");
     fileInput = root.querySelector("input");
     sideEl = root.querySelector(".side");
@@ -239,6 +277,7 @@
     barEl.addEventListener("click", (e) => {
       const a = e.target.closest("button")?.dataset.a;
       if (a === "replay") replay();
+      if (a === "coach") toggleCoach();
       if (a === "list") saveSettings({ sidebar: !settings.sidebar }), toggleSidebar(settings.sidebar);
       if (a === "dual") cycleMode();
       if (a === "furi") saveSettings({ furigana: !settings.furigana }), applyStyle(), rerender();
@@ -268,6 +307,9 @@
     selEl.addEventListener("mouseover", onWordOver);
     selEl.addEventListener("mouseleave", scheduleHide);
     selEl.addEventListener("click", onSelClick);
+    coachEl.addEventListener("mouseover", onWordOver);
+    coachEl.addEventListener("mouseleave", scheduleHide);
+    coachEl.addEventListener("click", onCoachClick);
     document.documentElement.appendChild(host);
     applyStyle();
   }
@@ -681,7 +723,7 @@
         const unknown = new Set();
         for (const line of r.lines) for (const t of line) {
           if (t.kind !== "word") continue;
-          lemmas.set(t.base, true);
+          lemmas.set(t.base, (lemmas.get(t.base) || 0) + 1);
           if (isUnknown(t)) unknown.add(t.base);
         }
         r.unknown = unknown.size;
@@ -693,11 +735,12 @@
       listEl.scrollTop = scroll;
       listEl.classList.toggle("nofuri", !settings.furigana);
       let total = 0, ok = 0;
-      for (const l of lemmas.keys()) { total++; const s = status(l); if (s === "known" || s === "ignored") ok++; }
+      let fresh = 0;
+      for (const [l, n] of lemmas) { total += n; const s = status(l); if (s === "known" || s === "ignored") ok += n; else fresh++; }
       const pct = total ? Math.round((ok / total) * 100) : 0;
       sideInfoEl.innerHTML = key === "hist"
         ? `${listRows.length} phrases vues · compréhension <b>${pct} %</b> · <b>${i1}</b> phrases i+1`
-        : `Toute la vidéo : compréhension <b>${pct} %</b> · <b>${total - ok}</b> mots nouveaux · <b>${i1}</b> phrases i+1 <span title="Phrases avec un seul mot inconnu : idéales pour créer des cartes">ⓘ</span>`;
+        : `Toute la vidéo : compréhension <b>${pct} %</b> · <b>${fresh}</b> mots nouveaux · <b>${i1}</b> phrases i+1 <span title="Phrases avec un seul mot inconnu : idéales pour créer des cartes">ⓘ</span>`;
       applyFilter();
       curRow = -1;
       highlightRow(true);
@@ -762,6 +805,7 @@
     const token = tokenMap.get(key);
     if (!token) return null;
     if (key.startsWith("m:")) return { token, sentence: current.text, start: current.start, src: "main", el };
+    if (key.startsWith("c:")) return { token, sentence: coach.text.replace(/\n/g, " "), start: coach.start, src: "main", el };
     if (key.startsWith("s:")) return { token, sentence: selText.replace(/\n/g, " "), start: null, src: "web", offset: key, el };
     const r = listRows[+key.slice(1, key.indexOf(":"))];
     return { token, sentence: r ? r.text : "", start: r ? r.start : null, src: "list", el };
@@ -1223,10 +1267,400 @@
     else if (a === "deepl") window.open("https://www.deepl.com/translator#ja/fr/" + encodeURIComponent(selText.replace(/\n/g, " ")), "_blank", "noopener");
   }
 
+  // ---------- Coach de prononciation (Maj+S) ----------
+  // Écouter la phrase de la vidéo, la répéter au micro, comparer : ce que la reconnaissance a compris (par mores)
+  // et la mélodie de la voix (intonation) face à celle de l'acteur.
+  const coach = { open: false, text: "", start: null, end: null, lines: null, rows: [], idx: -1, orig: null, origFail: "", mine: null, score: null, heard: "", engine: "", recId: 0, recording: false, busy: false, playing: null };
+  const ENGINE_NAMES = { local: "Whisper local", whisper: "Whisper API", chrome: "reconnaissance de Chrome" };
+
+  function coachEnd(r) {
+    if (r.end != null && r.end > r.start + 0.3) return Math.min(r.end, r.start + 15);
+    const len = (r.text || "").replace(/\s/g, "").length;
+    return r.start + Math.min(15, Math.max(1.8, len * 0.2));
+  }
+
+  function toggleCoach() { if (coach.open) closeCoach(); else openCoach(); }
+
+  async function openCoach() {
+    if (!current.text) { ensureUI(); toast("Attends qu'une phrase japonaise s'affiche, puis appuie sur Maj+S"); return; }
+    ensureUI();
+    hidePopup(true);
+    if (video && !video.paused) video.pause();
+    coach.open = true;
+    coach.rows = sourceRows().rows.filter((r) => r.text && r.start != null);
+    let idx = coach.rows.findIndex((r) => r.text === current.text && Math.abs(r.start - (current.start ?? -99)) < 1.5);
+    if (idx < 0) idx = coach.rows.findIndex((r) => r.text === current.text);
+    coach.idx = idx;
+    await coachSetTarget(idx >= 0 ? coach.rows[idx] : { text: current.text, start: current.start, end: current.end }, current.lines);
+  }
+
+  function closeCoach() {
+    coach.open = false;
+    if (coach.recording) send({ type: "coachCancel" });
+    coach.recording = false;
+    coach.recId++;
+    stopOrig();
+    if (coachEl) coachEl.classList.remove("show");
+    if (popCtx && popCtx.el && coachEl && coachEl.contains(popCtx.el)) hidePopup(true);
+  }
+
+  async function coachSetTarget(row, lines) {
+    coach.text = row.text;
+    coach.start = row.start ?? null;
+    coach.end = coach.start != null ? coachEnd(row) : null;
+    coach.lines = lines || null;
+    coach.orig = null; coach.origFail = ""; coach.mine = null; coach.score = null; coach.heard = ""; coach.engine = ""; coach.result = null;
+    coachRender();
+    if (!coach.lines) {
+      const r = await send({ type: "analyze", text: row.text });
+      if (coach.text !== row.text) return;
+      coach.lines = r.lines || [];
+    }
+    coachRender();
+  }
+
+  function coachPlace() {
+    const r = video ? video.getBoundingClientRect() : null;
+    const w = coachEl.offsetWidth || 460;
+    const left = r && r.width > 500 ? Math.min(innerWidth - w - 8, Math.max(8, r.left + 16)) : Math.max(8, innerWidth - w - 16);
+    const top = r && r.height > 300 ? Math.max(8, r.top + 16) : 16;
+    coachEl.style.left = left + "px";
+    coachEl.style.top = top + "px";
+  }
+
+  function coachRender() {
+    if (!coachEl) return;
+    for (const k of [...tokenMap.keys()]) if (k.startsWith("c:")) tokenMap.delete(k);
+    const canOrig = !!video && coach.start != null && !isNetflix;
+    const res = coach.result;
+    let target = coach.lines ? tokensHTML(coach.lines, "c") : esc(coach.text);
+    const rom = settings.romaji && coach.lines && window.KotobaRomaji ? coach.lines.map((l) => KotobaRomaji.lineRomaji(l)).join(" ") : "";
+    const navOk = coach.rows.length > 1 && coach.idx >= 0;
+    coachEl.classList.toggle("nofuri", !settings.furigana);
+    coachEl.innerHTML = `<header><b>🎤 Coach de prononciation</b>
+        <button data-a="prev" title="Phrase précédente" ${navOk && coach.idx > 0 ? "" : "disabled"}>◀</button>
+        <button data-a="next" title="Phrase suivante" ${navOk && coach.idx < coach.rows.length - 1 ? "" : "disabled"}>▶</button>
+        <button data-a="x" title="Fermer (Échap)">✕</button></header>
+      <div class="ct">${target}</div>${rom ? `<div class="crm">${esc(rom)}</div>` : ""}
+      <div class="cb">
+        <button data-a="orig" ${canOrig ? "" : `disabled title="${isNetflix ? "Netflix ne permet pas de rejouer un passage" : "Pas de minutage pour cette phrase"}"`}>🔊 Original</button>
+        <button data-a="rec" class="${coach.recording ? "rec" : "primary"}">${coach.recording ? "⏹ J'ai fini" : "🎤 Répéter"}</button>
+        <button data-a="mine" ${coach.mine ? "" : "disabled"}>▶ Ma voix</button>
+        <label title="Joue la phrase de la vidéo, puis ouvre le micro tout seul"><input type="checkbox" data-a="chain" ${settings.coachChain !== false && canOrig ? "checked" : ""} ${canOrig ? "" : "disabled"}> original puis micro</label>
+      </div>
+      <div class="cm${coach.recording ? " on" : ""}"><i></i></div>
+      <div class="msg"></div>
+      <div class="cr"></div>
+      ${coachChart()}
+      <div class="hint">Le score indique ce que la reconnaissance vocale a compris, syllabe par syllabe : elle corrige parfois une prononciation approximative. La courbe compare ta mélodie (en demi-tons) à celle de la vidéo.</div>`;
+    if (res) coachRenderResult();
+    coachEl.classList.add("show");
+    coachPlace();
+  }
+
+  function coachMsg(html) { const m = coachEl && coachEl.querySelector(".msg"); if (m) m.innerHTML = html || ""; }
+
+  function coachRenderResult() {
+    const r = coach.result, box = coachEl.querySelector(".cr");
+    if (!r || !box) return;
+    // couleur de chaque mot de la phrase visée
+    for (const [k, s] of Object.entries(r.tokens)) {
+      const [li, ti] = k.split(":");
+      const idx = coach.lines.slice(0, +li).reduce((a, l) => a + l.length, 0) + +ti;
+      const el = coachEl.querySelector(`.ct .t[data-k="c:${idx}"]`);
+      if (el) el.classList.add(s.state);
+    }
+    const pct = Math.round(r.score * 100);
+    const col = pct >= 92 ? "#86efac" : pct >= 78 ? "#bef264" : pct >= 55 ? "#fcd34d" : "#fca5a5";
+    let chips = "", cur = null, group = "";
+    for (const o of r.ops) {
+      if (o.tok !== cur) { if (group) chips += `<span class="w">${group}</span>`; group = ""; cur = o.tok; }
+      group += `<i class="${o.op === "ok" ? "" : o.op}" title="${o.op === "ok" ? "bien entendu" : o.op === "sub" ? "entendu : " + esc(o.got) : "pas entendu"}">${esc(o.m)}</i>`;
+    }
+    if (group) chips += `<span class="w">${group}</span>`;
+    box.innerHTML = `<div class="cs"><span class="sc" style="color:${col}">${pct} %</span><span>${esc(KotobaPitch.verdict(r.score))}</span></div>
+      <div class="heard">Entendu : « ${esc(coach.heard)} » <span style="color:#64748b">(${esc(ENGINE_NAMES[coach.engine] || coach.engine)})</span></div>
+      <div class="mo">${chips}</div>`;
+  }
+
+  // Les deux courbes d'intonation, en demi-tons autour de la note moyenne de chaque voix
+  function coachChart() {
+    const W = 420, H = 120, pad = 8;
+    const path = (c) => {
+      if (!c) return "";
+      let d = "", pen = false;
+      for (const p of c.pts) {
+        if (!p) { pen = false; continue; }
+        const x = pad + p.x * (W - 2 * pad), y = H / 2 - Math.max(-9, Math.min(9, p.y)) * ((H / 2 - pad) / 9);
+        d += (pen ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+        pen = true;
+      }
+      return d;
+    };
+    if (!coach.orig && !coach.mine) {
+      const why = coach.origFail || (video && coach.start != null && !isNetflix ? "Clique sur « Original » pour voir la mélodie de la phrase, puis répète-la." : "Répète la phrase pour voir ta mélodie.");
+      return `<div class="lg" style="margin-top:8px">${esc(why)}</div>`;
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+        <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#334155" stroke-dasharray="3 4"/>
+        <path d="${path(coach.orig)}" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${path(coach.mine)}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="lg"><span><b style="background:#60a5fa"></b>Vidéo${coach.orig ? "" : " : " + esc(coach.origFail || "écoute l'original")}</span><span><b style="background:#f59e0b"></b>Toi${coach.mine ? "" : " : répète la phrase"}</span></div>`;
+  }
+  function coachRedrawChart() {
+    const box = coachEl && coachEl.querySelector(".hint");
+    if (!box) return;
+    coachEl.querySelectorAll("svg, .lg").forEach((n) => n.remove());
+    box.insertAdjacentHTML("beforebegin", coachChart());
+  }
+
+  // ---------- Original : rejouer le passage et mesurer sa mélodie (son capté à la sortie de la vidéo) ----------
+  let origCap = null;
+  function stopOrig() {
+    const c = origCap;
+    origCap = null;
+    if (!c) return;
+    clearInterval(c.timer);
+    try { c.proc.onaudioprocess = null; } catch {}
+    try { c.tracks.forEach((t) => t.stop()); } catch {}
+    try { c.ctx && c.ctx.close(); } catch {}
+    c.done();
+  }
+
+  function playOriginal() {
+    return new Promise((resolve) => {
+      stopOrig();
+      if (!video || coach.start == null || isNetflix) return resolve(false);
+      const start = coach.start, end = coach.end, wantCurve = !coach.orig, text = coach.text;
+      const cap = { chunks: [], tracks: [], ctx: null, proc: null, timer: 0, done: () => resolve(true), rate: 48000 };
+      origCap = cap;
+      video.currentTime = Math.max(0, start - 0.05);
+      if (wantCurve) {
+        try {
+          const st = (video.captureStream || video.mozCaptureStream).call(video);
+          const tr = st.getAudioTracks();
+          if (tr.length) {
+            cap.tracks = st.getTracks();
+            cap.ctx = new AudioContext();
+            cap.rate = cap.ctx.sampleRate;
+            const src = cap.ctx.createMediaStreamSource(new MediaStream([tr[0]]));
+            cap.proc = cap.ctx.createScriptProcessor(4096, 1, 1);
+            const mute = cap.ctx.createGain(); mute.gain.value = 0;
+            src.connect(cap.proc); cap.proc.connect(mute); mute.connect(cap.ctx.destination);
+            cap.proc.onaudioprocess = (e) => { if (!video.paused) cap.chunks.push(Float32Array.from(e.inputBuffer.getChannelData(0))); };
+          } else coach.origFail = "courbe indisponible : pas de son capturable";
+        } catch (e) {
+          coach.origFail = "courbe de la vidéo indisponible sur ce site (vidéo protégée)";
+        }
+      }
+      video.play().catch(() => {});
+      const t0 = Date.now();
+      cap.timer = setInterval(() => {
+        if (origCap !== cap) return;
+        if (video.currentTime >= end + 0.15 || Date.now() - t0 > (end - start + 4) * 1000) {
+          video.pause();
+          // derniers blocs audio encore en route
+          setTimeout(() => {
+            if (origCap !== cap) return;
+            if (cap.chunks.length && coach.text === text) {
+              const n = cap.chunks.reduce((a, x) => a + x.length, 0), pcm = new Float32Array(n);
+              let o = 0;
+              for (const x of cap.chunks) { pcm.set(x, o); o += x.length; }
+              const c = KotobaPitch.curve(KotobaPitch.f0(pcm, cap.rate));
+              if (c) { coach.orig = c; coach.origFail = ""; } else if (!coach.origFail) coach.origFail = "pas de voix détectée dans le passage";
+              coachRedrawChart();
+            }
+            stopOrig();
+          }, 250);
+        }
+      }, 40);
+    });
+  }
+
+  // ---------- Micro ----------
+  async function coachRecord() {
+    if (coach.recording) { send({ type: "coachStop" }); return; }
+    if (coach.busy) return;
+    coach.busy = true;
+    try {
+      const chain = coachEl.querySelector('[data-a="chain"]');
+      if (chain && chain.checked && !chain.disabled) {
+        coachMsg("Écoute…");
+        await playOriginal();
+        if (!coach.open) return;
+      }
+      if (video && !video.paused) video.pause();
+      const id = ++coach.recId;
+      const maxSec = coach.end != null ? Math.ceil((coach.end - coach.start) * 2.2 + 3) : 12;
+      coachMsg("Ouverture du micro…");
+      const r = await send({ type: "coachStart", id, maxSec });
+      if (id !== coach.recId) return;
+      if (r.code === "micperm") {
+        coachMsg(`Kotoba doit d'abord avoir le droit d'utiliser ton micro (une seule fois). <button data-a="micperm">Autoriser le micro</button>`);
+        return;
+      }
+      if (r.error || !r.ok) { coachMsg(esc(r.error || "Impossible d'ouvrir le micro.")); return; }
+      coach.recording = true;
+      const b = coachEl.querySelector('[data-a="rec"]');
+      b.className = "rec"; b.textContent = "⏹ J'ai fini";
+      coachEl.querySelector(".cm").classList.add("on");
+      coachMsg("À toi ! Répète la phrase (l'enregistrement s'arrête tout seul après un silence).");
+    } finally { coach.busy = false; }
+  }
+
+  async function onCoachEvent(m) {
+    if (!coach.open || m.id !== coach.recId) return;
+    if (m.ev === "level") {
+      const i = coachEl.querySelector(".cm i");
+      if (i) { i.style.width = Math.round(m.level * 100) + "%"; i.style.background = m.speaking ? "#22c55e" : "#64748b"; }
+      return;
+    }
+    if (m.ev === "stopped") {
+      coach.recording = false;
+      const b = coachEl.querySelector('[data-a="rec"]');
+      if (b) { b.className = "primary"; b.textContent = "🎤 Répéter"; }
+      coachEl.querySelector(".cm").classList.remove("on");
+      coachMsg("Analyse…");
+      return;
+    }
+    if (m.ev !== "result") return;
+    coach.recording = false;
+    const mb = coachEl.querySelector('[data-a="mine"]');
+    if (mb) mb.disabled = !m.dur;
+    coach.mine = m.pitch ? KotobaPitch.curve(m.pitch) : null;
+    if (m.nothing || !m.text) {
+      coachMsg(m.nothing ? "Je n'ai rien entendu. Vérifie que le bon micro est choisi dans Chrome, puis réessaie." : "Je n'ai pas compris de japonais. Parle un peu plus fort et articule, puis réessaie." + (m.note ? " (" + esc(m.note) + ")" : ""));
+      coachRedrawChart();
+      return;
+    }
+    const text = coach.text;
+    const r = await send({ type: "analyze", text: m.text });
+    if (coach.text !== text || !coach.lines) return;
+    coach.heard = m.text;
+    coach.engine = m.engine;
+    coach.result = KotobaPitch.compare(coach.lines, r.lines || []);
+    coach.score = Math.round(coach.result.score * 100);
+    coachMsg(m.note ? esc(m.note) : "");
+    coachEl.querySelectorAll(".ct .t").forEach((el) => el.classList.remove("ok", "part", "miss"));
+    coachRenderResult();
+    coachRedrawChart();
+    send({ type: "stat", shadow: 1 });
+  }
+
+  async function onCoachClick(e) {
+    const w = e.target.closest(".t[data-k]");
+    if (w) return openFromEl(w);
+    const ch = e.target.closest('[data-a="chain"]');
+    if (ch) { saveSettings({ coachChain: ch.checked }); return; }
+    const a = e.target.closest("button")?.dataset.a;
+    if (!a) return;
+    if (a === "x") closeCoach();
+    else if (a === "orig") { if (!coach.recording) await playOriginal(); }
+    else if (a === "rec") coachRecord();
+    else if (a === "mine") send({ type: "coachPlay" });
+    else if (a === "micperm") { send({ type: "openMicPerm" }); coachMsg("Une fenêtre s'est ouverte : autorise le micro, puis clique de nouveau sur « Répéter »."); }
+    else if (a === "prev" || a === "next") {
+      const i = coach.idx + (a === "next" ? 1 : -1);
+      if (i < 0 || i >= coach.rows.length) return;
+      if (coach.recording) send({ type: "coachCancel" });
+      coach.recording = false; coach.recId++;
+      stopOrig();
+      coach.idx = i;
+      coach.result = null;
+      const row = coach.rows[i];
+      if (video && !isNetflix) { video.currentTime = Math.max(0, row.start); video.pause(); }
+      await coachSetTarget(row, analyzed.get(row.text));
+    }
+  }
+
+  // ---------- Bibliothèque : « Quoi regarder ensuite » ----------
+  // Dès que les sous-titres complets d'une vidéo sont connus (fichier ou piste), on l'enregistre avec son vocabulaire,
+  // et on annonce au début la part des mots que l'on devrait comprendre.
+  let libId = "", libKeyDone = "", libBusy = false, libWatchedSent = "", libBanTimer = null;
+  function libCanon() {
+    try {
+      const u = new URL(location.href);
+      for (const p of ["t", "start", "time_continue", "si", "pp", "feature"]) u.searchParams.delete(p);
+      u.hash = "";
+      return u.toString();
+    } catch { return location.href; }
+  }
+  function libCoverage(counts) {
+    let total = 0, known = 0;
+    const unk = [];
+    for (const [l, c] of Object.entries(counts)) {
+      total += c;
+      const s = status(l);
+      if (s === "known" || s === "ignored") known += c; else unk.push(c);
+    }
+    unk.sort((a, b) => b - a);
+    let need = 0, acc = known;
+    for (const c of unk) { if (!total || acc / total >= 0.9) break; acc += c; need++; }
+    return { pct: total ? known / total : 0, unknown: unk.length, need };
+  }
+  async function libTick() {
+    if (libBusy || !video) return;
+    const { key, rows } = sourceRows();
+    if (key === "hist" || rows.length < 5) return;
+    const id = fileCues ? "file:" + fileName : "page:" + libCanon();
+    if (id === libId) {
+      // vidéo regardée aux trois quarts : marquée « vue »
+      if (libKeyDone && libWatchedSent !== id && video.duration && isFinite(video.duration) && video.currentTime > video.duration * 0.75) {
+        libWatchedSent = id;
+        send({ type: "libUpdate", key: libKeyDone, patch: { watched: true } });
+      }
+      return;
+    }
+    libBusy = true;
+    try {
+      libId = id; libKeyDone = "";
+      await analyzeRows(rows);
+      const byText = new Map();
+      for (const r of rows) { const t = r.text.replace(/\n/g, " "); if (!byText.has(t) && byText.size < 3000) byText.set(t, analyzed.get(r.text) || []); }
+      const texts = [...byText.keys()];
+      const counts = {}, ex = {};
+      texts.forEach((t, i) => {
+        for (const line of byText.get(t)) for (const tk of line) {
+          if (tk.kind !== "word" || !tk.base) continue;
+          counts[tk.base] = (counts[tk.base] || 0) + 1;
+          if (ex[tk.base] === undefined) ex[tk.base] = i;
+        }
+      });
+      if (!Object.keys(counts).length || libId !== id) return;
+      const title = fileCues ? fileName.replace(/\.(srt|vtt|ass|ssa|txt)$/i, "") : (document.title || location.hostname).replace(/\s*[-|–]\s*(YouTube|Netflix|Crunchyroll|Prime Video|Disney\+)\s*$/i, "").trim();
+      const entry = { id, title, source: fileCues ? "file" : "track", url: libCanon(), lines: texts, counts, ex, duration: video.duration && isFinite(video.duration) ? Math.round(video.duration) : 0 };
+      const r = await send({ type: "libSave", entry });
+      if (libId !== id || !r || !r.keys) return;
+      libKeyDone = r.keys[0];
+      if (video.currentTime < 90) libBanner(libCoverage(counts));
+    } finally { libBusy = false; }
+  }
+  function libBanner(c) {
+    if (!root) return;
+    const el = root.querySelector(".libban");
+    const pct = Math.round(c.pct * 100);
+    const col = pct >= 95 ? "#93c5fd" : pct >= 88 ? "#86efac" : pct >= 80 ? "#fcd34d" : "#fca5a5";
+    const say = pct >= 95 ? "facile" : pct >= 88 ? "à ta portée" : pct >= 80 ? "un bon défi" : "difficile pour l'instant";
+    el.innerHTML = `<span>📊 Avant de regarder : tu devrais comprendre</span><b class="p" style="color:${col}">${pct} %</b><span>des mots (${say}) · ${c.unknown} mot${c.unknown > 1 ? "s" : ""} nouveau${c.unknown > 1 ? "x" : ""}</span>
+      ${c.need ? `<button class="primary" data-a="prep">Préparer les ${c.need} mots clés</button>` : ""}<button data-a="x" title="Fermer">✕</button>`;
+    el.classList.add("show");
+    const r = video.getBoundingClientRect();
+    el.style.left = Math.max(8, r.left + 16) + "px";
+    el.style.top = Math.max(8, r.top + 16) + "px";
+    el.onclick = (e) => {
+      const a = e.target.closest("button")?.dataset.a;
+      if (a === "prep") { if (video && !video.paused) video.pause(); send({ type: "openReview", hash: "regarder/" + libKeyDone }); }
+      if (a) el.classList.remove("show");
+    };
+    clearTimeout(libBanTimer);
+    libBanTimer = setTimeout(() => el.classList.remove("show"), 15000);
+  }
+
   // ---------- Raccourcis ----------
   window.addEventListener("keydown", (e) => {
     if (!alive() || !settings.enabled) return;
-    if (e.key === "Escape" && (popCtx || selOpen)) { if (popCtx) hidePopup(); else closeSel(); return; }
+    if (e.key === "Escape" && (popCtx || selOpen || coach.open)) { if (popCtx) hidePopup(); else if (selOpen) closeSel(); else closeCoach(); return; }
     // Maj+O (rōmaji) marche aussi sans vidéo quand le panneau de traduction est ouvert
     if (!video && !(selOpen && e.code === "KeyO")) return;
     if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1234,6 +1668,7 @@
     if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
     const k = e.code;
     if (k === "KeyR") replay();
+    else if (k === "KeyS") toggleCoach();
     else if (k === "KeyF") { saveSettings({ furigana: !settings.furigana }); applyStyle(); rerender(); }
     else if (k === "KeyL") { saveSettings({ sidebar: !settings.sidebar }); toggleSidebar(settings.sidebar); }
     else if (k === "KeyT") cycleMode();
@@ -1247,6 +1682,7 @@
   // ---------- Messages de la fenêtre de l'extension ----------
   chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     if (!alive()) return false;
+    if (msg.type === "coachEvent") { onCoachEvent(msg); return false; }
     if (msg.type === "liveState") {
       if (!video) return false;
       if (msg.note) { toast(msg.note); return false; } // message d'information : la transcription continue
@@ -1289,6 +1725,8 @@
   window.__kotobaStatus = () => ({
     rm: rmEl ? rmEl.textContent : "",
     popRom: popEl && popCtx ? ((popEl.querySelector(".rom") || {}).textContent || "") : "",
+    coach: { open: coach.open, text: coach.text, score: coach.score, heard: coach.heard, engine: coach.engine, orig: !!coach.orig, mine: !!coach.mine, msg: coachEl ? ((coachEl.querySelector('.msg') || {}).textContent || '') : '', rec: coach.recording, idx: coach.idx, rows: coach.rows.length, btn: coachEl && coach.open ? Object.fromEntries([...coachEl.querySelectorAll('button[data-a], input[data-a]')].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.a, { x: r.left + r.width / 2, y: r.top + r.height / 2, dis: b.disabled, on: b.checked }]; })) : {} },
+    lib: { id: libId, key: libKeyDone, ban: !!(root && root.querySelector('.libban.show')), banText: root ? ((root.querySelector('.libban') || {}).textContent || '') : '' },
     sel: { open: selOpen, text: selText, sr: selEl ? (selEl.querySelector('.sr') || {}).textContent || '' : '', tr: selEl ? (selEl.querySelector('.tr') || {}).textContent || '' : '', sx: selEl ? (selEl.querySelector('.sx') || {}).textContent || '' : '',
       w: (() => { const w = selEl && selEl.querySelector('.t[data-k]'); if (!w) return null; const r = w.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, t: w.textContent }; })() },
     pop: popEl && popEl.classList.contains("show") && popCtx ? popCtx.token.text : "",
@@ -1338,6 +1776,7 @@
       if (listKey === "hist" && track && trackCues().length) resetList();
       highlightRow(false);
     }
+    libTick();
     // temps passé à regarder avec des sous-titres japonais
     if (!video.paused && sourceName) stat.watch += 0.4;
     if (Date.now() - lastFlush > 30000) { lastFlush = Date.now(); flushStats(); }

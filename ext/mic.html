@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Kotoba : autoriser le micro</title>
+<style>
+  body { margin: 0; padding: 26px 28px; background: #0b1020; color: #e5e7eb; font: 15px/1.55 system-ui, sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 10px; }
+  p { margin: 8px 0; color: #cbd5e1; }
+  button { margin-top: 12px; background: #2563eb; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-size: 15px; cursor: pointer; }
+  .ok { color: #86efac; font-weight: 600; }
+  .bad { color: #fca5a5; }
+</style></head>
+<body>
+  <h1>🎤 Micro pour le coach de prononciation</h1>
+  <p>Kotoba a besoin de ton micro pour t'écouter répéter les phrases. Le son est transcrit par le moteur choisi (Whisper local sur ta carte graphique, ou la reconnaissance de Chrome) et n'est jamais enregistré ailleurs.</p>
+  <p>Chrome va te demander l'autorisation : choisis <b>Autoriser</b>. Tu n'auras à le faire qu'une fois.</p>
+  <button id="go">Autoriser le micro</button>
+  <p id="msg"></p>
+  <script src="mic.js"></script>
+</body></html>

@@ -25,10 +25,10 @@ function highlight(sentence, text) {
 
 // ---------- Onglets ----------
 function showTab() {
-  const id = (location.hash || "#reviser").slice(1);
+  const id = (location.hash || "#reviser").slice(1).split("/")[0];
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === id));
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.t === id));
-  ({ reviser: drawReview, cartes: drawCards, mots: drawWords, reglages: drawSettings, stats: () => window.kotobaDrawStats() })[id]?.();
+  ({ reviser: drawReview, cartes: drawCards, mots: drawWords, reglages: drawSettings, regarder: drawLibrary, stats: () => window.kotobaDrawStats() })[id]?.();
 }
 addEventListener("hashchange", showTab);
 
@@ -375,5 +375,137 @@ $("syncPrefs").onchange = () => send({ type: "syncPrefs", on: $("syncPrefs").che
 $("syncCopy").onclick = () => navigator.clipboard.writeText($("syncRedirect").textContent).then(() => ($("syncCopy").textContent = "Copié ✓"));
 drawSync();
 setInterval(drawSync, 15000);
+
+// ---------- Bibliothèque : quoi regarder ensuite ----------
+let lib = [];
+const libEsc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const covColor = (p) => (p >= 0.95 ? "#3b82f6" : p >= 0.88 ? "#22c55e" : p >= 0.8 ? "#f59e0b" : "#ef4444");
+function libRow(e) {
+  const c = kCoverage(e.counts, data.words), L = kCoverageLabel(c.pct), pct = Math.round(c.pct * 100);
+  const gain = e.watched && e.pctWatched != null ? Math.round((c.pct - e.pctWatched) * 100) : 0;
+  const src = e.source === "import" ? "importé" : e.source === "file" ? "fichier de sous-titres" : "piste de la vidéo";
+  const detail = c.pct >= 0.9
+    ? `${c.unknown} mot${c.unknown > 1 ? "s" : ""} nouveau${c.unknown > 1 ? "x" : ""} · tu devrais tout suivre`
+    : `${c.unknown} mots nouveaux · apprends ${c.need > 1 ? `les <b>${c.need}</b> plus fréquents` : "le plus fréquent"} pour atteindre 90 %`;
+  return `<div class="lrow" data-k="${e.key}">
+    <div class="lt"><b>${libEsc(e.title)}</b><small>${libEsc(src)}${e.watched ? " · vu ✓" : ""}${gain >= 3 ? ` · <span style="color:#86efac">+${gain} points depuis que tu l'as vue</span>` : ""}</small></div>
+    <div class="lb"><span class="bar"><i style="width:${pct}%;background:${covColor(c.pct)}"></i></span><b>${pct} %</b><span class="pill ${L.cls}">${L.text}</span></div>
+    <div class="la">${c.unknown ? `<button data-a="prep">Préparer</button>` : ""}${e.url ? `<button data-a="open">Ouvrir</button>` : ""}<button data-a="seen" title="${e.watched ? "Marquer comme pas encore vu" : "Marquer comme vu"}">${e.watched ? "↺" : "Vu ✓"}</button><button class="x" data-a="del" title="Retirer de la bibliothèque">✕</button></div>
+    <div class="ld">${detail}</div></div>`;
+}
+async function drawLibrary() {
+  lib = await kGetLibrary();
+  const cov = new Map(lib.map((e) => [e.key, kCoverage(e.counts, data.words).pct]));
+  const todo = lib.filter((e) => !e.watched);
+  const rec = todo.filter((e) => cov.get(e.key) >= 0.8 && cov.get(e.key) < 0.97)
+    .sort((a, b) => Math.abs(cov.get(a.key) - 0.91) - Math.abs(cov.get(b.key) - 0.91)).slice(0, 3);
+  $("libRec").innerHTML = !lib.length
+    ? `<div class="card" style="padding:18px"><b>Ta bibliothèque est vide.</b><p class="muted">Importe les sous-titres japonais d'une série (un .zip de saison fonctionne), ou regarde une vidéo avec un fichier de sous-titres : Kotoba te dira quel épisode est à ta portée.</p></div>`
+    : rec.length ? `<h3>Recommandé maintenant</h3>${rec.map(libRow).join("")}` : todo.length ? `<h3>Recommandé maintenant</h3><p class="muted">Rien entre 80 et 97 % pour l'instant : prépare les mots de l'épisode le plus proche, ou importe d'autres sous-titres.</p>` : "";
+  const again = lib.filter((e) => e.watched && e.pctWatched != null && cov.get(e.key) - e.pctWatched >= 0.04).sort((a, b) => (cov.get(b.key) - b.pctWatched) - (cov.get(a.key) - a.pctWatched)).slice(0, 3);
+  $("libAgain").innerHTML = again.length ? `<h3>À revoir : tu as progressé</h3><p class="muted">Ces vidéos te sont devenues plus faciles depuis que tu les as vues : les revoir consolide ce que tu as appris.</p>${again.map(libRow).join("")}` : "";
+  const groups = new Map();
+  for (const e of lib) { const g = e.group || (e.source === "import" ? "Imports" : "Vidéos regardées"); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
+  let html = lib.length ? "<h3>Toute la bibliothèque</h3>" : "";
+  for (const [g, list] of [...groups].sort((a, b) => KotobaLibrary.natural(a[0], b[0]))) {
+    list.sort((a, b) => (a.source === "import" && b.source === "import" ? KotobaLibrary.natural(a.title, b.title) : (b.seen || b.added) - (a.seen || a.added)));
+    const avg = list.reduce((s, e) => s + cov.get(e.key), 0) / list.length;
+    html += `<details class="lgrp" open><summary>${libEsc(g)} <span class="muted" style="font-weight:400">· ${list.length} vidéo${list.length > 1 ? "s" : ""} · ${Math.round(avg * 100)} % en moyenne</span></summary>${list.map(libRow).join("")}</details>`;
+  }
+  $("libAll").innerHTML = html;
+  const want = (location.hash.split("/")[1] || "");
+  if (want && $("libPrep").dataset.k !== want && lib.some((e) => e.key === want)) openPrep(want);
+}
+
+// Préparer : les mots inconnus les plus fréquents de l'épisode, avec leur sens et une phrase d'exemple
+let prepEntry = null;
+async function openPrep(key) {
+  const e = lib.find((x) => x.key === key);
+  if (!e) return;
+  prepEntry = e;
+  const box = $("libPrep");
+  box.dataset.k = key;
+  box.hidden = false;
+  const c = kCoverage(e.counts, data.words);
+  const list = c.top.slice(0, Math.min(40, Math.max(15, c.need)));
+  box.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0;flex:1">Préparer « ${libEsc(e.title)} »</h3><button data-a="close">Fermer</button></div>
+    <p class="muted">Les mots inconnus les plus fréquents de cet épisode${c.need ? ` : en apprendre <b>${c.need}</b> fait passer ta compréhension de ${Math.round(c.pct * 100)} % à 90 %` : ""}. Coche ceux dont tu veux une carte, ou marque ceux que tu connais déjà.</p>
+    <table class="prep"><thead><tr><th></th><th>Mot</th><th>Sens</th><th>Fois</th></tr></thead><tbody>
+    ${list.map(([l, n], i) => `<tr data-l="${libEsc(l)}"><td><input type="checkbox" ${i < Math.max(c.need, 5) ? "checked" : ""}></td><td><span class="jp" style="font-size:18px">${libEsc(l)}</span> <span class="muted rd"></span></td><td><span class="mn muted">…</span><div class="ex jp">${libEsc((e.lines[e.ex[l]] || "").slice(0, 80))}</div></td><td>×${n}</td></tr>`).join("")}
+    </tbody></table>
+    <div class="toolbar" style="margin-top:12px"><button class="primary" data-a="cards">Créer les cartes cochées</button><button data-a="known">Je connais les mots cochés</button><span class="muted" id="prepMsg"></span></div>`;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  // sens et lecture : on retrouve chaque mot dans sa phrase d'exemple pour le chercher dans le dictionnaire
+  for (const tr of box.querySelectorAll("tbody tr")) {
+    if (prepEntry !== e) return;
+    const l = tr.dataset.l, line = e.lines[e.ex[l]] || l;
+    try {
+      const r = await send({ type: "analyze", text: line });
+      const tok = (r.lines || []).flat().find((t) => t.base === l) || { text: l, base: l, baseReading: "", reading: "" };
+      const lk = await send({ type: "lookup", token: tok });
+      const e0 = lk.entries && lk.entries[0];
+      tr._tok = tok;
+      tr._reading = e0 ? (e0.r.includes(tok.baseReading) ? tok.baseReading : e0.r[0]) : tok.baseReading || "";
+      tr._meaning = e0 ? e0.s.slice(0, 3).map((s) => s[1]).join(" / ") : "";
+      tr.querySelector(".rd").textContent = tr._reading && tr._reading !== l ? tr._reading : "";
+      tr.querySelector(".mn").textContent = tr._meaning || "(pas dans le dictionnaire)";
+    } catch { tr.querySelector(".mn").textContent = ""; }
+  }
+}
+$("libPrep").addEventListener("click", async (ev) => {
+  const a = ev.target.closest("button")?.dataset.a;
+  if (!a || !prepEntry) return;
+  const box = $("libPrep");
+  if (a === "close") { box.hidden = true; box.dataset.k = ""; prepEntry = null; history.replaceState(null, "", "#regarder"); return; }
+  const rows = [...box.querySelectorAll("tbody tr")].filter((tr) => tr.querySelector("input").checked);
+  if (!rows.length) { $("prepMsg").textContent = "Coche au moins un mot."; return; }
+  const e = prepEntry;
+  if (a === "known") {
+    for (const tr of rows) await send({ type: "setStatus", lemma: tr.dataset.l, status: "known" });
+    $("prepMsg").textContent = `${rows.length} mot${rows.length > 1 ? "s" : ""} marqué${rows.length > 1 ? "s" : ""} comme connu${rows.length > 1 ? "s" : ""}.`;
+  } else {
+    let made = 0, dup = 0;
+    for (const tr of rows) {
+      const l = tr.dataset.l;
+      const r = await send({ type: "addCard", card: { lemma: l, text: (tr._tok && tr._tok.text) || l, reading: tr._reading || "", meaning: tr._meaning || "", sentence: e.lines[e.ex[l]] || "", url: e.url || "", title: e.title, time: 0, image: "", rank: 0 } });
+      if (r && r.duplicate) dup++; else if (r && r.ok) made++;
+    }
+    $("prepMsg").textContent = `${made} carte${made > 1 ? "s" : ""} créée${made > 1 ? "s" : ""}${dup ? ` (${dup} existai${dup > 1 ? "ent" : "t"} déjà)` : ""}. Révise-les avant de regarder l'épisode.`;
+  }
+  rows.forEach((tr) => { tr.style.opacity = ".45"; tr.querySelector("input").checked = false; });
+});
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest(".lrow button");
+  if (!b) return;
+  const key = b.closest(".lrow").dataset.k, e = lib.find((x) => x.key === key);
+  if (!e) return;
+  const a = b.dataset.a;
+  if (a === "prep") { history.replaceState(null, "", "#regarder/" + key); openPrep(key); }
+  else if (a === "open") window.open(e.url, "_blank", "noopener");
+  else if (a === "seen") await send({ type: "libUpdate", key, patch: { watched: !e.watched } });
+  else if (a === "del" && confirm(`Retirer « ${e.title} » de la bibliothèque ?`)) await send({ type: "libDelete", keys: [key] });
+});
+async function libImport(files) {
+  const msg = $("libMsg");
+  try {
+    msg.textContent = "Lecture des fichiers…";
+    const items = await KotobaLibrary.readFiles(files);
+    if (!items.length) { msg.textContent = "Aucun fichier de sous-titres trouvé (.srt, .ass, .vtt, ou .zip qui en contient)."; return; }
+    const entries = [];
+    let skipped = 0;
+    for (let i = 0; i < items.length; i++) {
+      msg.textContent = `Analyse ${i + 1} / ${items.length} : ${items[i].name}…`;
+      const e = await KotobaLibrary.buildEntry(items[i], async (texts) => (await send({ type: "analyzeMany", texts })).items || []);
+      if (e) entries.push(e); else skipped++;
+    }
+    if (entries.length) await send({ type: "libSave", entries });
+    msg.textContent = `${entries.length} épisode${entries.length > 1 ? "s" : ""} ajouté${entries.length > 1 ? "s" : ""}${skipped ? ` · ${skipped} fichier${skipped > 1 ? "s" : ""} ignoré${skipped > 1 ? "s" : ""} (pas de japonais)` : ""}.`;
+  } catch (e) { msg.textContent = "Import impossible : " + (e.message || e); }
+}
+$("libImport").onclick = () => $("libFiles").click();
+$("libFiles").onchange = () => { const f = [...$("libFiles").files]; $("libFiles").value = ""; if (f.length) libImport(f); };
+addEventListener("dragover", (e) => { if (location.hash.startsWith("#regarder") && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); document.body.classList.add("drop"); } });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
+addEventListener("drop", (e) => { if (!location.hash.startsWith("#regarder")) return; e.preventDefault(); document.body.classList.remove("drop"); const f = [...(e.dataTransfer?.files || [])]; if (f.length) libImport(f); });
 
 load().then(showTab);

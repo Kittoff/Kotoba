@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Kotoba – sous-titres japonais interactifs",
   "short_name": "Kotoba",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Sous-titres japonais cliquables sur toutes les vidéos : furigana, dictionnaire, cartes et révisions espacées.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -29,6 +29,7 @@
       ],
       "js": [
         "romaji.js",
+        "pitch.js",
         "content.js"
       ],
       "all_frames": true,

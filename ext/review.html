@@ -48,19 +48,38 @@
   .chart { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 10px 4px; }
   .chart svg { display: block; font-family: system-ui, sans-serif; }
   .chart .bar:hover { filter: brightness(1.2); }
+  .lrow { display: grid; grid-template-columns: 1fr 170px auto; gap: 4px 14px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin: 8px 0; }
+  .lrow .lt b { font-size: 15px; } .lrow .lt small { display: block; color: var(--mu); font-size: 12px; }
+  .lrow .lb { display: flex; align-items: center; gap: 8px; } .lrow .lb .bar { flex: 1; height: 8px; border-radius: 4px; background: #1e293b; overflow: hidden; } .lrow .lb .bar i { display: block; height: 100%; }
+  .lrow .lb b { font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
+  .lrow .la { display: flex; gap: 6px; } .lrow .la button { padding: 6px 10px; font-size: 13px; }
+  .lrow .ld { grid-column: 1 / -1; color: var(--mu); font-size: 13px; }
+  .pill.easy { background: #1e3a8a; } .pill.ideal { background: #14532d; } .pill.challenge { background: #78350f; } .pill.hard { background: #7f1d1d; }
+  .lgrp > summary { cursor: pointer; font-weight: 600; margin: 14px 0 4px; }
+  .prep td { vertical-align: middle; } .prep .ex { color: var(--mu); font-size: 13px; }
+  body.drop main { outline: 2px dashed #3b82f6; outline-offset: 6px; border-radius: 12px; }
   .vtip { position: fixed; z-index: 10; pointer-events: none; display: none; background: #0b1120; border: 1px solid #334155; border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
   .vtip b { display: block; font-size: 14px; color: #f8fafc; }
   .vtip span { color: #94a3b8; }
 </style></head>
 <body>
 <nav><h1><span>言葉</span> Kotoba</h1>
-  <a href="#reviser" data-t="reviser">Réviser</a><a href="#cartes" data-t="cartes">Cartes</a><a href="#mots" data-t="mots">Mots</a><a href="#stats" data-t="stats">Statistiques</a><a href="#reglages" data-t="reglages">Réglages</a><a href="#aide" data-t="aide">Aide</a></nav>
+  <a href="#reviser" data-t="reviser">Réviser</a><a href="#regarder" data-t="regarder">À regarder</a><a href="#cartes" data-t="cartes">Cartes</a><a href="#mots" data-t="mots">Mots</a><a href="#stats" data-t="stats">Statistiques</a><a href="#reglages" data-t="reglages">Réglages</a><a href="#aide" data-t="aide">Aide</a></nav>
 <main>
   <section class="tab" id="reviser">
     <div class="stats"><div><b id="sDue">0</b><span class="muted">à réviser</span></div><div><b id="sNew">0</b><span class="muted">nouvelles</span></div><div><b id="sTotal">0</b><span class="muted">cartes</span></div><div><b id="sKnown">0</b><span class="muted">mots connus</span></div></div>
     <div id="rev"></div>
   </section>
 
+  <section class="tab" id="regarder">
+    <h2>Quoi regarder ensuite</h2>
+    <p class="muted">Pour chaque vidéo ou épisode, Kotoba estime la part des mots prononcés que tu connais déjà. Vers 90 %, on suit l'histoire sans effort tout en apprenant ; en dessous de 80 %, c'est vite décourageant. Les vidéos que tu regardes avec des sous-titres complets (fichier ou piste) s'ajoutent toutes seules. Tu peux aussi importer les sous-titres d'une saison entière avant de la regarder (par exemple depuis jimaku.cc ou kitsunekko.net).</p>
+    <div class="toolbar"><button class="primary" id="libImport">Importer des sous-titres…</button><input type="file" id="libFiles" multiple accept=".srt,.ass,.ssa,.vtt,.zip" hidden><span class="muted" id="libMsg">ou dépose des fichiers .srt, .ass, .vtt ou .zip sur cette page</span></div>
+    <div id="libPrep" class="card" hidden style="margin:14px 0;padding:18px"></div>
+    <div id="libRec"></div>
+    <div id="libAgain"></div>
+    <div id="libAll"></div>
+  </section>
   <section class="tab" id="cartes">
     <div class="toolbar"><input type="search" id="qCards" placeholder="Chercher…" style="flex:1"><button id="exportCsv">Exporter CSV</button><button id="ankiSync" class="primary">Envoyer à Anki</button></div>
     <div id="cardsMsg" class="muted"></div>
@@ -180,7 +199,7 @@
       <li>Reviens ici chaque jour pour <b>Réviser</b>.</li>
     </ol>
     <h3>Raccourcis pendant la vidéo</h3>
-    <ul><li><kbd>Maj</kbd>+<kbd>R</kbd> rejouer la phrase</li><li><kbd>Maj</kbd>+<kbd>L</kbd> liste des sous-titres (clic sur une phrase pour y aller ; « i+1 » = un seul mot nouveau, idéal pour une carte)</li><li><kbd>Maj</kbd>+<kbd>T</kbd> change le mode des sous-titres : japonais → japonais + français → français seulement (sous-titres traduits en direct, aussi avec la transcription automatique)</li><li><kbd>Maj</kbd>+<kbd>F</kbd> afficher/masquer les furigana</li><li><kbd>Maj</kbd>+<kbd>O</kbd> afficher/masquer le rōmaji (ligne sous le japonais, dans le panneau de traduction et dans la fenêtre d'un mot ; « japonais + rōmaji » ou « japonais + rōmaji + français » selon le mode choisi)</li><li><kbd>Maj</kbd>+<kbd>H</kbd> masquer Kotoba</li></ul>
+    <ul><li><kbd>Maj</kbd>+<kbd>R</kbd> rejouer la phrase</li><li><kbd>Maj</kbd>+<kbd>S</kbd> coach de prononciation : rejoue la phrase, tu la répètes au micro, Kotoba note chaque syllabe et compare ta mélodie à celle de la vidéo (◀ ▶ pour enchaîner les phrases d'une scène)</li><li><kbd>Maj</kbd>+<kbd>L</kbd> liste des sous-titres (clic sur une phrase pour y aller ; « i+1 » = un seul mot nouveau, idéal pour une carte)</li><li><kbd>Maj</kbd>+<kbd>T</kbd> change le mode des sous-titres : japonais → japonais + français → français seulement (sous-titres traduits en direct, aussi avec la transcription automatique)</li><li><kbd>Maj</kbd>+<kbd>F</kbd> afficher/masquer les furigana</li><li><kbd>Maj</kbd>+<kbd>O</kbd> afficher/masquer le rōmaji (ligne sous le japonais, dans le panneau de traduction et dans la fenêtre d'un mot ; « japonais + rōmaji » ou « japonais + rōmaji + français » selon le mode choisi)</li><li><kbd>Maj</kbd>+<kbd>H</kbd> masquer Kotoba</li></ul>
     <h3>Sur n'importe quel site</h3>
     <ul><li>Maintiens <kbd>Maj</kbd> et survole un texte japonais (article, tweet, manga en ligne…) : la définition s'affiche, avec la décomposition des conjugaisons et la fréquence du mot.</li><li>Pour traduire plusieurs mots ou une phrase : <kbd>Maj</kbd> + glisser sur le texte, ou <kbd>Maj</kbd> + clic pour prendre toute la phrase. Un panneau affiche le texte avec furigana, sa traduction française, un bouton d'écoute et la copie ; chaque mot du panneau reste cliquable pour sa définition. <kbd>Échap</kbd> ferme.</li></ul>
     <h3>Pendant les révisions</h3>
@@ -193,5 +212,6 @@
 <script src="stats.js"></script>
 <script src="whisper.js"></script>
 <script src="whisper-local.js"></script>
+<script src="library.js"></script>
 <script src="review.js"></script>
 </body></html>
