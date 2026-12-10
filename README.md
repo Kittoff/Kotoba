@@ -10,6 +10,7 @@ Usage personnel.
 - Cartes de révision à répétition espacée intégrées, export vers Anki (AnkiConnect), statistiques.
 - Rōmaji (Hepburn à macrons) sous les sous-titres, dans le panneau de traduction et dans la fenêtre d'un mot : Maj+O.
 - Lecture sur tout le web : Maj + survol d'un mot (définition), Maj + glisser ou Maj + clic pour traduire une phrase entière.
+- Sauvegarde et synchronisation entre appareils via un fichier caché de ton Google Drive (cartes, mots, statistiques, réglages d'affichage), avec fusion des changements et garde-fous contre les suppressions massives. Il faut créer un ID client Google (guide dans l'onglet Réglages).
 - Vidéo sans sous-titres : transcription automatique du son de l'onglet, avec isolation des voix (RNNoise).
   Trois moteurs au choix : Chrome (gratuit, aperçu rapide), **Whisper local** (gratuit, sur la carte graphique via WebGPU)
   et Whisper via l'API OpenAI (payant).

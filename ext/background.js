@@ -1,5 +1,5 @@
 // Chrome : service worker + document caché. Firefox : page d'arrière-plan qui fait tout elle-même.
-if (typeof importScripts === "function") importScripts("common.js");
+if (typeof importScripts === "function") importScripts("common.js", "sync.js", "drive.js", "syncbg.js");
 const HAS_OFFSCREEN = !!(chrome.offscreen && chrome.offscreen.createDocument);
 const NO_LIVE = "La transcription automatique n'est disponible que dans Chrome (Firefox ne sait pas encore transcrire le son).";
 
@@ -42,8 +42,23 @@ function serial(fn) {
   return p;
 }
 
+KotobaSyncBG.init({ serial });
+
+// Les erreurs de la synchronisation sont renvoyées à l'interface sous forme { error }
+const syncReply = (fn) => fn().catch((e) => ({ error: String((e && e.message) || e), code: e && e.code }));
+
 async function handle(msg) {
   switch (msg.type) {
+    case "syncStatus": return KotobaSyncBG.status();
+    case "syncSetClientId": return KotobaSyncBG.setClientId(msg.clientId);
+    case "syncConnect": return syncReply(() => KotobaSyncBG.connect({ clientId: msg.clientId }));
+    case "syncNow": return syncReply(() => KotobaSyncBG.run({ interactive: true, force: !!msg.force }));
+    case "syncPush": return syncReply(() => KotobaSyncBG.push());
+    case "syncPull": return syncReply(() => KotobaSyncBG.pull());
+    case "syncUndo": return syncReply(() => KotobaSyncBG.undo());
+    case "syncPrefs": return KotobaSyncBG.setPrefs(msg.on);
+    case "syncDisconnect": return syncReply(() => KotobaSyncBG.disconnect({ deleteCloud: !!msg.deleteCloud }));
+
     case "analyze":
     case "analyzeMany":
     case "translate":

@@ -296,12 +296,84 @@ $("restoreBtn").onclick = () => $("restore").click();
 $("restore").onchange = async () => {
   try {
     const d = JSON.parse(await $("restore").files[0].text());
-    if (!confirm("Remplacer tes cartes et mots actuels par cette sauvegarde ?")) return;
+    const syncOn = sync && sync.connected;
+    if (!confirm("Remplacer tes cartes et mots actuels par cette sauvegarde ?" + (syncOn ? "\n\nLa synchronisation est active : ce qui n'est pas dans la sauvegarde sera aussi supprimé dans le cloud et sur tes autres appareils (si cela fait beaucoup, une confirmation te sera demandée)." : ""))) return;
     await chrome.storage.local.set({ settings: d.settings || {}, words: d.words || {}, cards: d.cards || [] });
     await load();
     $("backupMsg").textContent = "Sauvegarde restaurée.";
   } catch { $("backupMsg").textContent = "Fichier invalide."; }
 };
 
-chrome.storage.onChanged.addListener(async () => { await load(); if (!$("reviser").classList.contains("on") || !cur) showTab(); else drawStats(); });
+chrome.storage.onChanged.addListener(async (ch) => {
+  if (Object.keys(ch).every((k) => k.startsWith("sync"))) { drawSync(); return; }
+  await load(); if (!$("reviser").classList.contains("on") || !cur) showTab(); else drawStats(); });
+// ---------- Compte et synchronisation (Google Drive) ----------
+const send = (m) => chrome.runtime.sendMessage(m);
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 45) return "à l'instant";
+  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+  return `il y a ${Math.round(s / 86400)} j`;
+}
+let sync = null;
+async function drawSync() {
+  try { sync = await send({ type: "syncStatus" }); } catch { return; }
+  if (!sync || sync.error) return;
+  $("syncOff").hidden = !!sync.connected;
+  $("syncOn").hidden = !sync.connected;
+  if (document.activeElement !== $("syncClient")) $("syncClient").value = sync.clientId || "";
+  $("syncRedirect").textContent = sync.redirectUrl || "(indisponible dans ce navigateur)";
+  $("syncPrefs").checked = sync.prefs !== false;
+  if (!sync.connected) return;
+  $("syncEmail").textContent = sync.email || "ton compte Google";
+  const pill = sync.blocked ? ["en pause", "#78350f"] : sync.needsAuth ? ["reconnexion nécessaire", "#78350f"] : sync.lastError ? ["erreur", "#7f1d1d"] : sync.running ? ["en cours…", "#1e3a8a"] : ["à jour", "#14532d"];
+  $("syncPill").textContent = pill[0];
+  $("syncPill").style.background = pill[1];
+  const c = sync.last && sync.last.counts;
+  $("syncState").textContent = sync.lastSync
+    ? `Dernière synchronisation ${ago(sync.lastSync)}` + (c ? ` · dans le cloud : ${c.cards} carte${c.cards > 1 ? "s" : ""}, ${c.words} mot${c.words > 1 ? "s" : ""}` : "")
+    : "Pas encore synchronisé.";
+  $("syncWarn").hidden = !sync.blocked;
+  if (sync.blocked) $("syncWarnTxt").textContent = `Depuis la dernière synchronisation, cet appareil a supprimé ${sync.blocked.remote} cartes ou mots, ce qui est beaucoup. Rien n'a été envoyé. Si c'est voulu, continue ; si ce n'est pas le cas (stockage vidé, ancienne sauvegarde restaurée…), récupère le cloud.`;
+  $("syncErr").hidden = !(sync.lastError && !sync.blocked);
+  if (sync.lastError) $("syncErr").textContent = sync.lastError + (sync.needsAuth ? " Clique sur « Synchroniser maintenant » pour te reconnecter." : "");
+  $("syncUndo").hidden = !sync.undoAt;
+  if (sync.undoAt) $("syncUndo").textContent = `Annuler la dernière synchronisation (${ago(sync.undoAt)})`;
+}
+const syncSay = (t, id = "syncMsg2") => { $(id).textContent = t || ""; };
+function syncResult(r) {
+  if (!r) return "Pas de réponse.";
+  if (r.error) return r.error;
+  if (r.blocked) return "Synchronisation en pause : voir l'avertissement ci-dessus.";
+  const c = r.counts;
+  return "Synchronisé" + (c ? ` : ${c.cards} carte${c.cards > 1 ? "s" : ""} et ${c.words} mot${c.words > 1 ? "s" : ""} dans le cloud` : "") + (r.changedLocal ? " (des changements ont été reçus)" : "") + ".";
+}
+async function syncDo(label, msg, btn, id) {
+  const b = btn ? $(btn) : null;
+  if (b) b.disabled = true;
+  syncSay(label, id);
+  try { const r = await send(msg); syncSay(syncResult(r), id); } catch (e) { syncSay(String(e.message || e), id); }
+  if (b) b.disabled = false;
+  await drawSync();
+}
+$("syncConnect").onclick = async () => {
+  const clientId = $("syncClient").value.trim();
+  await send({ type: "syncSetClientId", clientId });
+  await syncDo("Une fenêtre Google va s'ouvrir pour choisir ton compte…", { type: "syncConnect", clientId }, "syncConnect", "syncMsg");
+};
+$("syncNow").onclick = () => syncDo("Synchronisation…", { type: "syncNow" }, "syncNow");
+$("syncContinue").onclick = () => confirm("Supprimer aussi ces cartes et mots dans le cloud et sur tes autres appareils ?") && syncDo("Synchronisation…", { type: "syncNow", force: true }, "syncContinue");
+const askPull = () => confirm("Les données de cet appareil seront remplacées par celles du cloud. Tu pourras annuler juste après avec « Annuler la dernière synchronisation ».") && syncDo("Récupération…", { type: "syncPull" }, "syncPull");
+const askPush = () => confirm("Le cloud — et donc tes autres appareils — prendra exactement le contenu de cet appareil, y compris les suppressions. Continuer ?") && syncDo("Envoi…", { type: "syncPush" }, "syncPush");
+$("syncPull").onclick = askPull; $("syncWarnPull").onclick = askPull;
+$("syncPush").onclick = askPush; $("syncWarnPush").onclick = askPush;
+$("syncUndo").onclick = () => confirm("Rétablir l'état de cet appareil d'avant la dernière synchronisation ? Les éléments rétablis seront aussi renvoyés vers le cloud.") && syncDo("Annulation…", { type: "syncUndo" }, "syncUndo");
+$("syncOut").onclick = () => confirm("Se déconnecter ? Tes cartes restent sur cet appareil et dans le cloud.") && syncDo("Déconnexion…", { type: "syncDisconnect" }, "syncOut");
+$("syncWipe").onclick = () => confirm("Supprimer la copie du cloud et se déconnecter ? Tes cartes restent sur cet appareil, mais tes autres appareils ne recevront plus rien.") && syncDo("Suppression…", { type: "syncDisconnect", deleteCloud: true }, "syncWipe");
+$("syncPrefs").onchange = () => send({ type: "syncPrefs", on: $("syncPrefs").checked });
+$("syncCopy").onclick = () => navigator.clipboard.writeText($("syncRedirect").textContent).then(() => ($("syncCopy").textContent = "Copié ✓"));
+drawSync();
+setInterval(drawSync, 15000);
+
 load().then(showTab);

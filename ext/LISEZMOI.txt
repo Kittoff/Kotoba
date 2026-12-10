@@ -60,6 +60,21 @@ UTILISATION
   fenêtre d'un mot. Hepburn avec macrons (tōkyō) ; は/を/へ se lisent wa/o/e quand ce sont des particules.
 - Raccourcis : Maj+R rejouer · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+O rōmaji · Maj+H masquer.
 
+SAUVEGARDE ET SYNCHRONISATION (Google Drive) : onglet Réglages → « Compte et synchronisation ».
+Tes cartes, tes mots, tes statistiques (et, si tu veux, tes réglages d'affichage) sont enregistrés dans un fichier caché de ton
+Google Drive, visible par Kotoba seulement, et fusionnés entre tes appareils : tu peux ajouter, réviser et supprimer des cartes
+partout sans que les appareils s'écrasent. Tu te connectes avec ton compte Google ; Kotoba ne gère aucun mot de passe, et les
+clés d'API ou les choix propres à l'ordinateur (Anki, Whisper local) ne sont jamais envoyés.
+- À faire une fois : créer un « ID client » Google (guide pas à pas dans l'onglet Réglages, environ 5 minutes), le coller dans
+  la page puis cliquer sur « Se connecter avec Google ». Sur chaque autre ordinateur : même ID client, après avoir ajouté l'adresse
+  de redirection affichée sur cette page à la liste de la console Google.
+- La synchronisation part toute seule quelques secondes après une modification, et toutes les 5 minutes.
+- Garde-fous : si cet appareil a supprimé beaucoup de cartes d'un coup (stockage vidé, vieille sauvegarde restaurée…), l'envoi est
+  mis en pause jusqu'à ta confirmation ; les suppressions reçues d'un autre appareil peuvent être annulées (« Annuler la dernière
+  synchronisation »). Les statistiques d'une même journée utilisées sur deux appareils ne s'additionnent pas : le plus grand
+  compteur est gardé.
+- Firefox : même principe, mais cette fonction n'y a pas été testée.
+
 ANKI (facultatif) : installe AnkiConnect (code 2055492159), puis onglet Réglages.
 
 Crédits : JMdict © EDRDG (CC BY-SA 4.0) · kuromoji.js (Apache 2.0) / IPADIC ·

@@ -53,6 +53,15 @@ async function init() {
   $("due").textContent = cards.filter((c) => c.due <= now).length;
   $("ncards").textContent = cards.length;
   $("nknown").textContent = Object.values(words).filter((s) => s === "known").length;
+  chrome.runtime.sendMessage({ type: "syncStatus" }).then((s) => {
+    if (!s || !s.connected) return;
+    const bad = s.blocked ? "en pause : confirmation nécessaire" : s.needsAuth ? "reconnexion nécessaire" : s.lastError ? "erreur" : "";
+    const el = $("syncLine");
+    el.hidden = false;
+    el.textContent = bad ? "⚠ Synchronisation " + bad : "☁ Synchronisé" + (s.lastSync ? " (" + Math.max(1, Math.round((Date.now() - s.lastSync) / 60000)) + " min)" : "");
+    el.style.color = bad ? "#fbbf24" : "";
+    el.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("review.html#reglages") });
+  }).catch(() => {});
   $("review").onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("review.html") });
   $("stats").onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("review.html#stats") });
   setupTranslatorModel();

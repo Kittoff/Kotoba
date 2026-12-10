@@ -38,7 +38,7 @@ ff = os.path.join(DIST, "kotoba-firefox")
 copy(ff, skip=("offscreen.html", "offscreen.js", "LISEZMOI.txt", "vendor", "localworker.js"))
 os.rename(os.path.join(ff, "_LISEZMOI-FIREFOX.txt"), os.path.join(ff, "LISEZMOI.txt"))
 m = json.load(open(os.path.join(SRC, "manifest.json"), encoding="utf-8"))
-m["background"] = {"scripts": ["lib/kuromoji.js", "analyzer.js", "engine.js", "common.js", "background.js"]}
+m["background"] = {"scripts": ["lib/kuromoji.js", "analyzer.js", "engine.js", "common.js", "sync.js", "drive.js", "syncbg.js", "background.js"]}
 m["permissions"] = [p for p in m["permissions"] if p not in ("offscreen", "tabCapture")]
 m.pop("minimum_chrome_version", None)
 m["description"] = "Sous-titres japonais cliquables sur les vidéos : furigana, dictionnaire, cartes et révisions espacées."
