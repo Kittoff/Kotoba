@@ -68,6 +68,9 @@ with sync_playwright() as p:
     srv('/__fail?n=0&status=500','POST'); r=A.sync(); check(r.get('ok') and not A.store()['syncCfg']['lastError'], '6 reprise : erreur effacée', r)
     srv('/__fail?n=1&status=403&reason=storageQuotaExceeded','POST'); r=A.sync(); check('plein' in (r.get('error') or ''), '6 Drive plein : message clair', r)
     srv('/__fail?n=0&status=500','POST')
+    srv('/__fail?n=1&status=403&reason=insufficientPermissions&message=Request%20had%20insufficient%20authentication%20scopes.','POST'); r=A.sync()
+    check('coche la case' in (r.get('error') or '') and A.store()['syncCfg']['needsAuth'], '6 autorisation Drive décochée : message clair', r)
+    srv('/__fail?n=0&status=500','POST'); r=A.sync(); check(r.get('ok'), '6 reprise après autorisation')
     # 7) garde-fou : suppression massive
     big=[{'id':'x%d'%i,'lemma':'w%d'%i,'reading':'w','meaning':'m','created':i+1,'due':1,'interval':0,'ease':2.5,'reps':0,'lapses':0} for i in range(20)]
     s=A.store(); A.put({'cards':s['cards']+big}); A.sync(); B.sync()

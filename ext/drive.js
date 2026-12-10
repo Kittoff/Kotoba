@@ -39,7 +39,7 @@
       scope: cfg.scope,
       include_granted_scopes: "true",
     });
-    if (interactive) p.set("prompt", "select_account");
+    if (interactive) p.set("prompt", "consent select_account"); // l'écran de Google redemande chaque autorisation
     else { p.set("prompt", "none"); if (cfg.loginHint) p.set("login_hint", cfg.loginHint); }
     let back;
     try {
@@ -54,6 +54,9 @@
     if (h.get("error")) throw new DriveError("auth", h.get("error") === "access_denied" ? "Accès refusé." : "Reconnexion nécessaire (" + h.get("error") + ").");
     const token = h.get("access_token");
     if (!token) throw new DriveError("auth", "Google n'a pas renvoyé de jeton.");
+    // Google laisse décocher chaque autorisation : sans Drive, la synchronisation est impossible
+    const granted = h.get("scope");
+    if (granted && !/drive\.appdata/.test(granted)) { await writeToken(null); throw new DriveError("scope", "Google n'a pas donné à Kotoba l'accès à Google Drive : sur l'écran de Google, coche la case « … données de configuration dans votre Google Drive » (ou « Tout sélectionner »). Clique sur « Synchroniser maintenant » pour recommencer."); }
     const t = { token, exp: Date.now() + (+h.get("expires_in") || 3600) * 1000 };
     await writeToken(t);
     return t.token;
@@ -89,6 +92,7 @@
         let msg = "", reason = "";
         try { const j = await r.json(); msg = (j.error && j.error.message) || ""; reason = (j.error && j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || ""; } catch {}
         if (r.status === 401) throw new DriveError("auth", "Reconnexion nécessaire.", 401);
+        if (r.status === 403 && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(msg + " " + reason)) { await writeToken(null); throw new DriveError("scope", "Google n'a pas donné à Kotoba l'accès à Google Drive : sur l'écran de Google, coche la case « … données de configuration dans votre Google Drive » (ou « Tout sélectionner »). Clique sur « Synchroniser maintenant » pour recommencer.", 403); }
         if (reason === "storageQuotaExceeded") throw new DriveError("quota", "Ton Google Drive est plein.", r.status);
         if (reason === "accessNotConfigured" || /has not been used in project|is disabled/i.test(msg)) throw new DriveError("api", "L'API Google Drive n'est pas activée dans ton projet Google Cloud (voir le guide).", r.status);
         throw new DriveError("http", `Google Drive a répondu ${r.status}${msg ? " : " + msg : ""}`, r.status);

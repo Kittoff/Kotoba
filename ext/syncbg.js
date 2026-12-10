@@ -108,7 +108,7 @@
   async function failure(e) {
     const code = e && e.code;
     const msg = String((e && e.message) || e);
-    await setCfg({ lastError: msg, needsAuth: code === "auth" || code === "noclient" });
+    await setCfg({ lastError: msg, needsAuth: code === "auth" || code === "noclient" || code === "scope" });
     return { error: msg, code };
   }
 

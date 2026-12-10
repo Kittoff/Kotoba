@@ -13,11 +13,11 @@ http.createServer((req, res) => {
     const p = u.pathname;
     if (p === "/__state") return send(res, 200, { files: [...files.values()].map((f) => ({ id: f.id, name: f.name, createdTime: f.createdTime, doc: JSON.parse(f.body) })), log });
     if (p === "/__reset") { files = new Map(); seq = 0; fail = null; log = []; return send(res, 200, { ok: 1 }); }
-    if (p === "/__fail") { fail = { n: +u.searchParams.get("n") || 1, status: +u.searchParams.get("status") || 500, reason: u.searchParams.get("reason") || "" }; return send(res, 200, { ok: 1 }); }
+    if (p === "/__fail") { fail = { n: +u.searchParams.get("n") || 1, status: +u.searchParams.get("status") || 500, reason: u.searchParams.get("reason") || "", message: u.searchParams.get("message") || "injected" }; return send(res, 200, { ok: 1 }); }
     if (p === "/__put") { const id = "f" + ++seq; files.set(id, { id, name: u.searchParams.get("name") || "kotoba-sync.json", createdTime: new Date(Date.now() + seq).toISOString(), body: raw }); return send(res, 200, { id }); }
     log.push(req.method + " " + p + (u.searchParams.get("alt") ? "?alt" : ""));
     if (!/^Bearer /.test(req.headers.authorization || "")) return send(res, 401, { error: { code: 401, message: "no token" } });
-    if (fail && fail.n > 0) { fail.n--; return send(res, fail.status, { error: { code: fail.status, message: "injected", errors: [{ reason: fail.reason }] } }); }
+    if (fail && fail.n > 0) { fail.n--; return send(res, fail.status, { error: { code: fail.status, message: fail.message, errors: [{ reason: fail.reason }] } }); }
     if (p === "/oauth2/v3/userinfo") return send(res, 200, { email: "moi@example.com", name: "Moi" });
     if (p === "/drive/v3/files" && req.method === "GET") {
       const m = /name='([^']+)'/.exec(u.searchParams.get("q") || "");
