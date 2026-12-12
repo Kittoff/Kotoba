@@ -213,7 +213,67 @@
     return out + "</svg>";
   }
 
-  const API = { resample, f0, clean, curve, morae, tokenMorae, align, compare, verdict, accent, accentSVG };
+  // ---------- Ton accent à toi : la courbe de ta voix comparée à l'accent attendu de chaque mot ----------
+  // Le japonais est rythmé par les mores (durées à peu près égales) : on répartit les mores de la phrase sur la partie
+  // parlée de l'enregistrement, on prend la hauteur médiane de chacune, puis on compare chaque passage d'une more à la
+  // suivante (monter, descendre) à ce que l'accent du dictionnaire prévoit. C'est une estimation, pas une mesure exacte.
+  // curveObj : résultat de curve() ; lines : phrase analysée ; words : [{ word, reading, acc: [n…] }]
+  function judgeAccent(curveObj, lines, words) {
+    if (!curveObj || !curveObj.pts) return null;
+    const T = tokenMorae(lines);
+    const N = T.length;
+    if (N < 2) return null;
+    const pts = curveObj.pts;
+    const level = [];
+    for (let i = 0; i < N; i++) {
+      const a = i / N, b = (i + 1) / N;
+      const ys = [];
+      pts.forEach((p) => { if (p && p.x >= a && p.x < b + (i === N - 1 ? 1e-9 : 0)) ys.push(p.y); });
+      ys.sort((x, y) => x - y);
+      level.push(ys.length >= 2 ? ys[ys.length >> 1] : null);
+    }
+    const voiced = level.filter((v) => v != null).length;
+    if (voiced < N * 0.5) return { unreliable: true, words: [] };
+    const toHira = (s) => String(s || "").replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+    // mores de chaque mot de la phrase, dans l'ordre
+    const byTok = new Map();
+    T.forEach((m, i) => { if (!byTok.has(m.tok)) byTok.set(m.tok, []); byTok.get(m.tok).push(i); });
+    const out = [];
+    (lines || []).forEach((line, li) => (line || []).forEach((t, ti) => {
+      const idx = byTok.get(li + ":" + ti);
+      if (!idx || t.kind !== "word") return;
+      const w = (words || []).find((x) => x.word === (t.base || t.text) && x.acc && x.acc.length);
+      if (!w) return;
+      const rd = toHira(w.reading);
+      // forme conjuguée : l'accent du dictionnaire ne s'applique pas tel quel
+      if (toHira(t.reading || t.text) !== rd || morae(rd).length !== idx.length) return;
+      const next = idx[idx.length - 1] + 1 < N ? idx[idx.length - 1] + 1 : -1;
+      let best = null;
+      for (const n of w.acc) {
+        const A = accent(rd, n);
+        const steps = [];
+        for (let j = 0; j + 1 < idx.length; j++) steps.push([idx[j], idx[j + 1], A.high[j], A.high[j + 1], j]);
+        if (next >= 0) steps.push([idx[idx.length - 1], next, A.high[idx.length - 1], A.particleHigh, idx.length - 1]);
+        let ok = 0, tot = 0;
+        const issues = [];
+        for (const [a, b, ha, hb, j] of steps) {
+          if (level[a] == null || level[b] == null) continue;
+          const d = level[b] - level[a];
+          const k = A.morae[j];
+          if (ha && !hb) { tot++; if (d < -0.7) ok++; else issues.push(`le ton devrait descendre après « ${k} »`); }
+          else if (!ha && hb) { tot++; if (d > 0.7) ok++; else issues.push(`le ton devrait monter après « ${k} »`); }
+          // deux mores au même ton : la voix bouge toujours un peu, on ne juge pas (trop de fausses alertes)
+        }
+        const r = { word: w.word, reading: rd, n, jp: A.jp, circled: A.circled, ok, tot, issues };
+        if (!best || (tot && ok / tot > (best.tot ? best.ok / best.tot : -1))) best = r;
+      }
+      if (best && best.tot) out.push(best);
+    }));
+    const tot = out.reduce((s, w) => s + w.tot, 0), ok = out.reduce((s, w) => s + w.ok, 0);
+    return { words: out, score: tot ? ok / tot : null, good: out.filter((w) => !w.issues.length).length };
+  }
+
+  const API = { resample, f0, clean, curve, morae, tokenMorae, align, compare, verdict, accent, accentSVG, judgeAccent };
   global.KotobaPitch = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof self !== "undefined" ? self : globalThis);

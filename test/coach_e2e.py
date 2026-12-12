@@ -16,9 +16,9 @@ ko=[0]; n=[0]
 def check(c,label,extra=''):
     n[0]+=1; ko[0]+=0 if c else 1
     print(('ok   ' if c else 'FAIL ')+label+(('  -> '+str(extra)) if (extra!='' and not c) else ''))
-def launch(p, name, fake_ui=True):
+def launch(p, name, fake_ui=True, mic=None):
     shutil.rmtree('/tmp/kprof-'+name, ignore_errors=True)
-    args=['--headless=new',f'--disable-extensions-except={EXT}',f'--load-extension={EXT}','--no-proxy-server','--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream',f'--use-file-for-fake-audio-capture={MIC}']
+    args=['--headless=new',f'--disable-extensions-except={EXT}',f'--load-extension={EXT}','--no-proxy-server','--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream',f'--use-file-for-fake-audio-capture={mic or MIC}']
     if fake_ui: args.append('--use-fake-ui-for-media-stream')
     ctx=p.chromium.launch_persistent_context('/tmp/kprof-'+name, executable_path='/usr/bin/google-chrome', headless=False, args=args, viewport={'width':1100,'height':700})
     sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker'); time.sleep(1.2)
@@ -87,5 +87,17 @@ with sync_playwright() as p:
         urls=sw.evaluate("async()=>(await chrome.tabs.query({})).map(t=>t.url||t.pendingUrl)")
         check(any('mic.html' in u for u in urls), '11 la page d\'autorisation s\'ouvre', urls)
     ctx.close()
+    # accent : voix de synthèse qui suit (ou non) l'accent de 今日① et 天気①
+    for wav, want in [('mic_accent_good.wav', True), ('mic_accent_bad.wav', False)]:
+        HEARD['text']='今日はいい天気ですね'
+        ctx, sw, pg, st, errs = launch(p, 'coach-acc', mic='/home/claude/kotoba/test/'+wav)
+        pg.mouse.move(500,200); pg.keyboard.down('Shift'); pg.keyboard.press('KeyS'); pg.keyboard.up('Shift'); time.sleep(1.5)
+        chain=st()['coach']['btn']['chain']; pg.mouse.click(chain['x'],chain['y']); time.sleep(0.2)
+        click(pg, st, 'rec'); s=wait(st, lambda s: s['coach']['score'] is not None, 30)['coach']
+        acc=s['accent']; print('   ', wav, acc)
+        if want: check(acc and acc['n']==2 and acc['good']==2, '15 accent juste : 2 mots sur 2', acc)
+        else: check(acc and acc['n']==2 and acc['good']==0 and any('descendre' in x for x in acc['issues']), '15 accent faux : chutes manquées signalées', acc)
+        pg.screenshot(path='/home/claude/kotoba/coach_acc_%s.png' % ('ok' if want else 'ko'))
+        ctx.close()
 srv.shutdown()
 print('\n%s (%d vérifications)'%('tout est bon' if not ko[0] else '%d échec(s)'%ko[0], n[0])); sys.exit(1 if ko[0] else 0)

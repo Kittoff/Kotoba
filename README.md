@@ -12,6 +12,7 @@ Usage personnel.
 - « Quoi regarder ensuite » : part des mots compris par vidéo ou épisode (import de saisons entières en .srt/.ass/.vtt/.zip), recommandations autour de 90 %, préparation des mots clés en cartes, vidéos « à revoir ».
 - Découvertes YouTube : à partir des vidéos et chaînes ajoutées, suggestions de vidéos et chaînes japonaises proches (API YouTube Data v3, clé gratuite de l'utilisateur).
 - Accent de hauteur de chaque mot (dessin haut/bas, type 平板型/頭高型/中高型/尾高型) dans la fenêtre d'un mot, les cartes et le coach.
+- Le coach juge ton accent mot par mot (« le ton devrait descendre après « きょ » ») et montre le score de l'acteur pour comparer. C'est une estimation : les mores sont réparties à égalité sur ta phrase, et les formes conjuguées ne sont pas jugées.
 - Rōmaji (Hepburn à macrons) sous les sous-titres, dans le panneau de traduction et dans la fenêtre d'un mot : Maj+O.
 - Lecture sur tout le web : Maj + survol d'un mot (définition), Maj + glisser ou Maj + clic pour traduire une phrase entière.
 - Compte Kotoba (e-mail et mot de passe, base Supabase) pour synchroniser cartes, bibliothèque et découvertes entre ordinateurs ; préparation de la base : `server/supabase.sql`. Données personnelles : `PRIVACY.md`.

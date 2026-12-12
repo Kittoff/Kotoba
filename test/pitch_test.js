@@ -40,6 +40,19 @@ ok(P.morae("ちょっとコーヒー").join("|") === "ちょ|っ|と|こ|ー|ひ
   const extra = P.compare(target, [[tok("えーと", "えーと"), tok("今日", "きょう"), tok("は", "は", "助詞"), tok("いい", "いい"), tok("天気", "てんき"), tok("です", "です"), tok("ね", "ね")]]);
   ok(extra.ins === 3 && extra.score < 1 && extra.score > 0.8, "hésitation ajoutée : petite pénalité", extra.score);
   ok(P.compare(target, [[]]).score === 0, "rien entendu : 0");
+  // ton accent : courbe synthétique, une valeur par more, en demi-tons
+  const sent = [[tok("今日", "きょう"), tok("は", "は", "助詞"), tok("いい", "いい", "形容詞"), tok("天気", "てんき"), tok("です", "です", "助動詞"), tok("ね", "ね", "助詞")]];
+  const W = [{ word: "今日", reading: "きょう", acc: [1] }, { word: "天気", reading: "てんき", acc: [1] }];
+  const mk = (levels) => { const pts = []; const N = levels.length; for (let i = 0; i < N * 10; i++) pts.push({ x: i / (N * 10 - 1), y: levels[Math.min(N - 1, Math.floor(i / 10))] }); return { pts }; };
+  // mores : きょ う は い い て ん き で す ね (11). 今日① = H L (+は L) ; 天気① = H L L (+で L)
+  const good = P.judgeAccent(mk([3, 0, -0.5, 1, 1, 3, 0, -0.3, -0.5, -1, -1]), sent, W);
+  ok(good && good.words.length === 2 && good.words.every((w) => !w.issues.length) && good.score === 1, "accent juste : aucun reproche", good);
+  const bad = P.judgeAccent(mk([0, 3, 3, 1, 1, 0, 2, 2.2, -0.5, -1, -1]), sent, W);
+  const kyo = bad.words.find((w) => w.word === "今日"), ten = bad.words.find((w) => w.word === "天気");
+  ok(kyo.issues.some((x) => /descendre après « きょ »/.test(x)) && ten.issues.some((x) => /descendre après « て »/.test(x)) && bad.score < 0.5, "accent faux : chutes manquées repérées", bad);
+  const conj = P.judgeAccent(mk([0, 1, 2, 3]), [[tok("食べ", "たべ", "動詞"), tok("た", "た", "助動詞")]], [{ word: "食べる", reading: "たべる", acc: [2] }]);
+  ok(conj && conj.words.length === 0, "forme conjuguée : pas jugée");
+  ok(P.judgeAccent(mk([null, null, null, 1].map((v) => v)), sent, W).unreliable === true, "trop peu de voix : estimation refusée");
   ok(P.verdict(0.95) === "Excellent !" && /retravailler/.test(P.verdict(0.3)), "verdicts");
   console.log(ko ? ko + " échec(s) sur " + n : "tout est bon (" + n + " vérifications)");
   process.exit(ko ? 1 : 0);

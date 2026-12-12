@@ -226,6 +226,7 @@
     .pop .rom { color: #93c5fd; font-size: 13px; margin: -2px 0 4px; }
     .pa { margin: 4px 0 6px; } .pa svg { display: block; max-width: 100%; height: auto; } .pal { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
     .coach svg.kpitch { width: auto; height: auto; background: none; margin: 0; border-radius: 0; }
+    .coach .cacc { margin: 6px 0 2px; font-size: 13.5px; } .coach .cacc ul { margin: 4px 0 0; padding-left: 4px; list-style: none; } .coach .cacc li.ok { color: #86efac; } .coach .cacc li.bad { color: #fcd34d; } .coach .cacc .muted { color: #94a3b8; }
     .coach .cpa { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 2px; } .coach .cpa > div { display: flex; flex-direction: column; align-items: flex-start; } .coach .cpa small { color: #94a3b8; font-size: 11px; }
     .sel .tr { font-size: 14.5px; color: #f3f4f6; }
     .hl { position: fixed; z-index: 2147483645; pointer-events: none; background: rgba(250, 204, 21, .38); border-radius: 3px; box-shadow: 0 0 0 1px rgba(234, 179, 8, .6); }
@@ -1346,7 +1347,7 @@
     coach.start = row.start ?? null;
     coach.end = coach.start != null ? coachEnd(row) : null;
     coach.lines = lines || null;
-    coach.orig = null; coach.origFail = ""; coach.mine = null; coach.score = null; coach.heard = ""; coach.engine = ""; coach.result = null; coach.pitch = null;
+    coach.orig = null; coach.origFail = ""; coach.mine = null; coach.score = null; coach.heard = ""; coach.engine = ""; coach.result = null; coach.pitch = null; coach.accent = null;
     coachRender();
     if (!coach.lines) {
       const r = await send({ type: "analyze", text: row.text });
@@ -1400,7 +1401,7 @@
       <div class="msg"></div>
       <div class="cr"></div>
       ${coachChart()}
-      <div class="hint">Le score indique ce que la reconnaissance vocale a compris, syllabe par syllabe : elle corrige parfois une prononciation approximative. La courbe compare ta mélodie (en demi-tons) à celle de la vidéo.</div>`;
+      <div class="hint">Le score indique ce que la reconnaissance vocale a compris, syllabe par syllabe : elle corrige parfois une prononciation approximative. La courbe compare ta mélodie (en demi-tons) à celle de la vidéo. L'accent est estimé en répartissant les mores sur ta phrase : c'est une indication, pas une mesure exacte.</div>`;
     if (res) coachRenderResult();
     coachEl.classList.add("show");
     coachPlace();
@@ -1428,7 +1429,21 @@
     if (group) chips += `<span class="w">${group}</span>`;
     box.innerHTML = `<div class="cs"><span class="sc" style="color:${col}">${pct} %</span><span>${esc(KotobaPitch.verdict(r.score))}</span></div>
       <div class="heard">Entendu : « ${esc(coach.heard)} » <span style="color:#64748b">(${esc(ENGINE_NAMES[coach.engine] || coach.engine)})</span></div>
-      <div class="mo">${chips}</div>`;
+      <div class="mo">${chips}</div>${coachAccentHTML()}`;
+  }
+
+  // Ton accent, mot par mot (courbe de ta voix comparée à l'accent du dictionnaire) ; l'acteur sert de repère
+  function coachAccentHTML() {
+    if (settings.pitch === false || !coach.pitch || !coach.pitch.length || !coach.mine) return "";
+    const me = KotobaPitch.judgeAccent(coach.mine, coach.lines, coach.pitch);
+    coach.accent = me;
+    if (!me) return "";
+    if (me.unreliable) return `<div class="cacc"><b>Accent</b> : pas assez de voix détectée pour en juger.</div>`;
+    if (!me.words.length) return "";
+    const ref = coach.orig ? KotobaPitch.judgeAccent(coach.orig, coach.lines, coach.pitch) : null;
+    const refTxt = ref && !ref.unreliable && ref.words.length ? ` <span class="muted" title="Même mesure sur la voix de la vidéo : si l'acteur « rate » aussi, la mesure est peu fiable pour cette phrase">(l'acteur : ${ref.good}/${ref.words.length})</span>` : "";
+    return `<div class="cacc"><b>Accent</b> : ${me.good} mot${me.good > 1 ? "s" : ""} sur ${me.words.length} au bon ton${refTxt}
+      <ul>${me.words.map((w) => `<li class="${w.issues.length ? "bad" : "ok"}">${w.issues.length ? "⚠" : "✓"} ${esc(w.word)} ${w.circled}${w.issues.length ? " : " + esc(w.issues.join(", ")) : ""}</li>`).join("")}</ul></div>`;
   }
 
   // Les deux courbes d'intonation, en demi-tons autour de la note moyenne de chaque voix
@@ -1775,7 +1790,7 @@
     pitchPop: popEl && popCtx ? ((popEl.querySelector('.pal') || {}).textContent || '') : '',
     coachPitch: coachEl ? [...coachEl.querySelectorAll('.cpa small')].map((x) => x.textContent) : [],
     popRom: popEl && popCtx ? ((popEl.querySelector(".rom") || {}).textContent || "") : "",
-    coach: { open: coach.open, text: coach.text, score: coach.score, heard: coach.heard, engine: coach.engine, orig: !!coach.orig, mine: !!coach.mine, msg: coachEl ? ((coachEl.querySelector('.msg') || {}).textContent || '') : '', rec: coach.recording, idx: coach.idx, rows: coach.rows.length, btn: coachEl && coach.open ? Object.fromEntries([...coachEl.querySelectorAll('button[data-a], input[data-a]')].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.a, { x: r.left + r.width / 2, y: r.top + r.height / 2, dis: b.disabled, on: b.checked }]; })) : {} },
+    coach: { accent: coach.accent ? { good: coach.accent.good, n: (coach.accent.words || []).length, unreliable: !!coach.accent.unreliable, issues: (coach.accent.words || []).flatMap((w) => w.issues) } : null, open: coach.open, text: coach.text, score: coach.score, heard: coach.heard, engine: coach.engine, orig: !!coach.orig, mine: !!coach.mine, msg: coachEl ? ((coachEl.querySelector('.msg') || {}).textContent || '') : '', rec: coach.recording, idx: coach.idx, rows: coach.rows.length, btn: coachEl && coach.open ? Object.fromEntries([...coachEl.querySelectorAll('button[data-a], input[data-a]')].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.a, { x: r.left + r.width / 2, y: r.top + r.height / 2, dis: b.disabled, on: b.checked }]; })) : {} },
     lib: { id: libId, key: libKeyDone, ban: !!(root && root.querySelector('.libban.show')), banText: root ? ((root.querySelector('.libban') || {}).textContent || '') : '' },
     ui: (() => { const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height }; }; return { word: r(lineEl && lineEl.querySelector('.t[data-k]')), bar: r(barEl), romaji: r(barEl && barEl.querySelector('[data-a="romaji"]')) }; })(),
     sel: { open: selOpen, text: selText, sr: selEl ? (selEl.querySelector('.sr') || {}).textContent || '' : '', tr: selEl ? (selEl.querySelector('.tr') || {}).textContent || '' : '', sx: selEl ? (selEl.querySelector('.sx') || {}).textContent || '' : '',
