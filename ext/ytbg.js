@@ -76,7 +76,7 @@
         if (kw.length) {
           const query = kw.join(" ");
           const found = await yt.videos(await yt.searchVideos(query, 25));
-          found.forEach((v, i) => { if (v.id !== seed.id) vids.push([v, "search", i]); });
+          found.forEach((v, i) => { if (v.id !== seed.id && Y.isJapanese(v)) vids.push([v, "search", i]); });
           const hits = new Map();
           for (const [v, kind] of vids) if (kind === "search" && v.channelId !== (chan && chan.id)) hits.set(v.channelId, (hits.get(v.channelId) || 0) + 1);
           const ids = await yt.searchChannels(query, 25); // une recherche coûte pareil quel que soit le nombre de résultats

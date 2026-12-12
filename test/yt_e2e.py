@@ -76,8 +76,31 @@ with sync_playwright() as p:
     check(pg.locator('#ytBox .chips span').count()==3, '7 ajout par @nom')
     inj(); pg.fill('#ytUrl','https://example.com/x'); pg.click('#ytAddBtn'); time.sleep(1)
     check('pas une vidéo' in pg.inner_text('#ytMsg'), '7 lien invalide', pg.inner_text('#ytMsg'))
+    # filtres : masquer des sources sans les supprimer, n'afficher qu'une source, filtrer par chaîne
+    def shown_titles(): return set(pg.locator('#ytBox .ycard .yt').all_inner_texts())
+    disc=sw.evaluate("()=>chrome.storage.local.get(['ytDisc','ytSeeds'])")
+    trip=[s for s in disc['ytSeeds'] if 'ゆる旅' in s['title']][0]['key']
+    only_trip={v['title'] for v in disc['ytDisc']['videos'].values() if any(f['seed']==trip for f in v['from'])}
+    pg.locator('#ytBox .chips span').filter(has_text='ゆる旅').locator('button[data-yonly]').click(); time.sleep(1)
+    vt=[x for x in pg.locator('#ytBox .ygrid').last.locator('.yt').all_inner_texts()]
+    check(pg.locator('#ytBox .chips span.off').count()==2 and vt and set(vt)<=only_trip, '7b « seule » : seulement les suggestions de cette source', (vt, only_trip))
+    check(pg.locator('#ytBox .chips span').count()==3, '7b les autres sources sont masquées, pas supprimées')
+    pg.reload(); time.sleep(1.2)
+    check(pg.locator('#ytBox .chips span.off').count()==2, '7b filtre conservé après rechargement')
+    pg.click('#ytShowAllSeeds'); time.sleep(1)
+    check(pg.locator('#ytBox .chips span.off').count()==0, '7b « Tout afficher »')
+    pg.locator('#ytBox .chips span').filter(has_text='味噌汁').locator('button.ytog').click(); time.sleep(1)
+    check(pg.locator('#ytBox .chips span.off').count()==1, '7b clic sur une source : masquée')
+    pg.locator('#ytBox .chips span').filter(has_text='味噌汁').locator('button.ytog').click(); time.sleep(1)
+    opts=pg.locator('#ytChan option').all_inner_texts(); print('    chaînes du filtre :', opts)
+    val=pg.locator('#ytChan option').nth(1).get_attribute('value'); name=opts[1].rsplit(' (',1)[0]
+    pg.select_option('#ytChan', val); time.sleep(1)
+    subs=pg.locator('#ytBox .ygrid').last.locator('small').all_inner_texts()
+    check(subs and all(s.startswith(name) for s in subs), '7b filtre par chaîne', subs)
+    check(not any('Cooking' in o for o in opts), '7b aucune vidéo non japonaise, même trouvée par plusieurs sources', opts)
+    pg.select_option('#ytChan', ''); time.sleep(0.8)
     # retirer une source
-    pg.locator('#ytBox .chips span').filter(has_text='ゆる旅').locator('button').click(); time.sleep(1.2)
+    pg.locator('#ytBox .chips span').filter(has_text='ゆる旅').locator('button[data-yrm]').click(); time.sleep(1.2)
     check('温泉旅館の朝ごはん' not in pg.locator('#ytBox .ycard .yt').all_inner_texts() and pg.locator('#ytBox .chips span').count()==2, '8 source retirée : ses suggestions disparaissent')
     # quota
     st=sw.evaluate("()=>handle({type:'ytStatus'})"); check(st['searchesLeft']==90-6, '9 recherches comptées (6 utilisées)', st)

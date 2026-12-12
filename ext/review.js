@@ -534,7 +534,9 @@ async function drawYT() {
     box.innerHTML = `<h3>Découvertes YouTube</h3><div class="card" style="padding:16px">Ajoute une vidéo ou une chaîne YouTube que tu aimes, et Kotoba cherchera des vidéos et des chaînes japonaises proches. Il faut d'abord une clé gratuite de l'API YouTube : <a href="#reglages" style="color:#93c5fd" onclick="setTimeout(()=>document.getElementById('ytset').scrollIntoView(),50)">Réglages → Découvertes YouTube</a>.</div>`;
     return;
   }
-  const d = await chrome.storage.local.get(["ytSeeds", "ytDisc", "ytHide", "ytVidChan"]);
+  const d = await chrome.storage.local.get(["ytSeeds", "ytDisc", "ytHide", "ytVidChan", "ytView"]);
+  // filtres d'affichage : sources masquées (sans les supprimer) et chaîne choisie pour les vidéos
+  const view = Object.assign({ hidden: {}, chan: "" }, d.ytView || {});
   const seeds = d.ytSeeds || [], disc = d.ytDisc || { videos: {}, channels: {} }, hide = d.ytHide || {}, vc = d.ytVidChan || {};
   // compréhension moyenne par chaîne, d'après les vidéos YouTube de la bibliothèque
   const per = {};
@@ -547,13 +549,20 @@ async function drawYT() {
   const seedIds = new Set(seeds.map((s) => s.id));
   const libVids = new Set(Object.keys(vc));
   const seedTitle = Object.fromEntries(seeds.map((s) => [s.key, s.title]));
-  const vids = Object.values(disc.videos).filter((v) => !hide[v.id] && !seedIds.has(v.id) && !libVids.has(v.id))
+  const seen = (o) => (o.from || []).some((f) => !view.hidden[f.seed]);
+  const hiddenCount = seeds.filter((s) => view.hidden[s.key]).length;
+  const vidsAll = Object.values(disc.videos).filter((v) => !hide[v.id] && !seedIds.has(v.id) && !libVids.has(v.id) && seen(v) && KotobaYT.isJapanese(v))
     .map((v) => Object.assign({ r: KotobaYT.scoreVideo(v, chanPct) }, v)).filter((v) => v.r.score > -0.5).sort((a, b) => b.r.score - a.r.score);
-  const chans = Object.values(disc.channels).filter((c) => !hide[c.id] && !seedIds.has(c.id))
+  // chaînes des vidéos visibles, pour le filtre par chaîne
+  const vidChans = new Map();
+  for (const v of vidsAll) { const o = vidChans.get(v.channelId) || { title: v.channelTitle, n: 0 }; o.n++; vidChans.set(v.channelId, o); }
+  if (view.chan && !vidChans.has(view.chan)) view.chan = "";
+  const vids = view.chan ? vidsAll.filter((v) => v.channelId === view.chan) : vidsAll;
+  const chans = Object.values(disc.channels).filter((c) => !hide[c.id] && !seedIds.has(c.id) && seen(c))
     .map((c) => Object.assign({ r: KotobaYT.scoreChannel(c, chanPct) }, c)).filter((c) => KotobaYT.isJapaneseChannel(c) && c.r.score > -0.5).sort((a, b) => b.r.score - a.r.score);
   const chansShown = ytShowAllChans ? chans.slice(0, 60) : chans.slice(0, 9);
   const why = (o) => {
-    const f = (o.from || [])[0], src = f && seedTitle[f.seed];
+    const f = (o.from || []).find((x) => !view.hidden[x.seed]) || (o.from || [])[0], src = f && seedTitle[f.seed];
     const base = f && f.kind === "channel" ? `même chaîne que « ${src} »` : src ? `proche de « ${src} »` : "";
     return [base, ...o.r.reasons].filter(Boolean).slice(0, 3).map(libEsc).join(" · ");
   };
@@ -562,9 +571,10 @@ async function drawYT() {
     <p class="muted">Ajoute une vidéo ou une chaîne japonaise que tu aimes : Kotoba cherche les autres vidéos de la chaîne et des contenus proches. Les nouveautés sont recherchées chaque jour. Le pourcentage exact d'une vidéo s'affiche quand tu l'ouvres avec des sous-titres.</p>
     <div class="ytadd"><input type="text" id="ytUrl" placeholder="Lien d'une vidéo ou d'une chaîne YouTube (ou @nom)"><button class="primary" id="ytAddBtn">Ajouter</button><button id="ytRefresh" title="Rechercher les nouveautés de toutes les sources">Actualiser</button></div>
     <div class="muted" id="ytMsg">${ytNote && Date.now() - ytNote.at < 15000 ? libEsc(ytNote.text) : `${st.searchesLeft} recherche${st.searchesLeft > 1 ? "s" : ""} restante${st.searchesLeft > 1 ? "s" : ""} aujourd'hui`}</div>
-    ${seeds.length ? `<div class="chips">${seeds.map((s) => `<span title="${s.kw && s.kw.length ? "Mots-clés : " + libEsc(s.kw.join(", ")) : ""}">${s.type === "channel" ? "📺" : "▶"} ${libEsc(s.title)}<button data-yrm="${s.key}" title="Retirer cette source">✕</button></span>`).join("")}</div>` : ""}
+    ${seeds.length ? `<div class="muted" style="margin-top:8px;font-size:13px">Mes sources : clique sur une source pour l'afficher ou la masquer, « seule » pour n'afficher qu'elle.${hiddenCount ? ` <button id="ytShowAllSeeds" style="padding:2px 8px;font-size:12px">Tout afficher (${hiddenCount} masquée${hiddenCount > 1 ? "s" : ""})</button>` : ""}</div>
+    <div class="chips">${seeds.map((s) => { const off = !!view.hidden[s.key]; return `<span class="${off ? "off" : ""}" title="${s.kw && s.kw.length ? "Mots-clés : " + libEsc(s.kw.join(", ")) : ""}"><button class="ytog" data-ytog="${s.key}" title="${off ? "Afficher" : "Masquer"} ses suggestions">${off ? "🙈" : "👁"} ${s.type === "channel" ? "📺" : "▶"} ${libEsc(s.title)}</button><button data-yonly="${s.key}" title="N'afficher que cette source">seule</button><button data-yrm="${s.key}" title="Retirer cette source (supprime ses suggestions)">✕</button></span>`; }).join("")}</div>` : ""}
     ${chans.length ? `<h3 style="margin-top:14px">Chaînes à découvrir</h3><div class="ygrid">${chansShown.map((c) => `<div class="ycard"><div class="ychan"><img src="${libEsc(c.thumb)}" alt="" loading="lazy"><div><div class="yt">${libEsc(c.title)}</div><small>${fmtNum(c.subs)} abonnés · ${fmtNum(c.videos)} vidéos</small></div></div><div class="yb"><span class="yr">${why(c)}</span><div class="ya"><button data-yopen="https://www.youtube.com/channel/${c.id}">Ouvrir</button><button data-yfollow="${c.id}">＋ Suivre</button><button class="x" data-yhide="${c.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>${chans.length > chansShown.length ? `<button id="ytMoreChans">Afficher plus de chaînes (${chans.length - chansShown.length})</button>` : ""}` : ""}
-    ${vids.length ? `<h3 style="margin-top:14px">Vidéos à découvrir</h3><div class="ygrid">${shown.map((v) => `<div class="ycard"><img src="${libEsc(v.thumb)}" alt="" loading="lazy"><div class="yb"><div class="yt" title="${libEsc(v.title)}">${libEsc(v.title)}</div><small>${libEsc(v.channelTitle)} · ${fmtDur(v.dur)}${v.views ? " · " + fmtNum(v.views) + " vues" : ""}</small><span class="yr">${why(v)}</span><div class="ya"><button class="primary" data-yopen="https://www.youtube.com/watch?v=${v.id}">Regarder</button><button class="x" data-yhide="${v.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>${vids.length > shown.length ? `<button id="ytMore">Afficher plus (${vids.length - shown.length})</button>` : ""}` : seeds.length ? `<p class="muted">Pas encore de suggestions : clique sur « Actualiser ».</p>` : ""}`;
+    ${vidsAll.length ? `<div style="display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap"><h3 style="margin:0">Vidéos à découvrir</h3>${vidChans.size > 1 ? `<label class="muted" style="font-size:13px">Chaîne : <select id="ytChan"><option value="">toutes (${vidsAll.length})</option>${[...vidChans].sort((a, b) => b[1].n - a[1].n).map(([id, o]) => `<option value="${libEsc(id)}" ${id === view.chan ? "selected" : ""}>${libEsc(o.title)} (${o.n})</option>`).join("")}</select></label>` : ""}</div><div class="ygrid">${shown.map((v) => `<div class="ycard"><img src="${libEsc(v.thumb)}" alt="" loading="lazy"><div class="yb"><div class="yt" title="${libEsc(v.title)}">${libEsc(v.title)}</div><small>${libEsc(v.channelTitle)} · ${fmtDur(v.dur)}${v.views ? " · " + fmtNum(v.views) + " vues" : ""}</small><span class="yr">${why(v)}</span><div class="ya"><button class="primary" data-yopen="https://www.youtube.com/watch?v=${v.id}">Regarder</button><button class="x" data-yhide="${v.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>${vids.length > shown.length ? `<button id="ytMore">Afficher plus (${vids.length - shown.length})</button>` : ""}` : seeds.length ? `<p class="muted">${hiddenCount ? "Aucune suggestion pour les sources affichées : clique sur une source masquée pour la réafficher." : "Pas encore de suggestions : clique sur « Actualiser »."}</p>` : ""}`;
 }
 const ytSay = (t) => { ytNote = { text: t, at: Date.now() }; const m = $("ytMsg"); if (m) m.textContent = t; };
 async function ytDo(label, msg, okText) {
@@ -585,10 +595,25 @@ $("ytBox").addEventListener("click", async (ev) => {
   } else if (b.id === "ytRefresh") ytDo("Actualisation…", { type: "ytRefresh", force: true }, (r) => `${r.done} source${r.done > 1 ? "s" : ""} actualisée${r.done > 1 ? "s" : ""}${r.left ? ` · ${r.left} en attente de quota (demain)` : ""}.`);
   else if (b.id === "ytMore") { ytShowAll = true; drawYT(); }
   else if (b.id === "ytMoreChans") { ytShowAllChans = true; drawYT(); }
-  else if (b.dataset.yrm) ytDo("Suppression…", { type: "ytRemove", key: b.dataset.yrm });
+  else if (b.dataset.yrm) { if (confirm("Retirer cette source et ses suggestions ? (Pour seulement les masquer, clique sur son nom.)")) ytDo("Suppression…", { type: "ytRemove", key: b.dataset.yrm }); }
+  else if (b.dataset.ytog || b.dataset.yonly || b.id === "ytShowAllSeeds") {
+    const d = await chrome.storage.local.get(["ytView", "ytSeeds"]);
+    const v = Object.assign({ hidden: {}, chan: "" }, d.ytView || {});
+    if (b.id === "ytShowAllSeeds") v.hidden = {};
+    else if (b.dataset.yonly) { v.hidden = {}; for (const s of d.ytSeeds || []) if (s.key !== b.dataset.yonly) v.hidden[s.key] = true; }
+    else if (v.hidden[b.dataset.ytog]) delete v.hidden[b.dataset.ytog]; else v.hidden[b.dataset.ytog] = true;
+    ytShowAll = false; ytShowAllChans = false;
+    await chrome.storage.local.set({ ytView: v }); // le changement redessine la section
+  }
   else if (b.dataset.yhide) { b.closest(".ycard").remove(); send({ type: "ytHide", id: b.dataset.yhide }); }
   else if (b.dataset.yopen) window.open(b.dataset.yopen, "_blank", "noopener");
   else if (b.dataset.yfollow) ytDo("Ajout de la chaîne…", { type: "ytAdd", url: b.dataset.yfollow }, (r) => `Chaîne suivie : ${r.videos} vidéos et ${r.channels} chaînes trouvées.`);
+});
+$("ytBox").addEventListener("change", async (e) => {
+  if (e.target.id !== "ytChan") return;
+  const d = await chrome.storage.local.get("ytView");
+  ytShowAll = false;
+  await chrome.storage.local.set({ ytView: Object.assign({ hidden: {}, chan: "" }, d.ytView || {}, { chan: e.target.value }) });
 });
 $("ytBox").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ytUrl") $("ytAddBtn").click(); });
 $("ytKeySave").onclick = async () => {
