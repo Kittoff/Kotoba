@@ -13,7 +13,8 @@ Usage personnel.
 - Découvertes YouTube : à partir des vidéos et chaînes ajoutées, suggestions de vidéos et chaînes japonaises proches (API YouTube Data v3, clé gratuite de l'utilisateur).
 - Rōmaji (Hepburn à macrons) sous les sous-titres, dans le panneau de traduction et dans la fenêtre d'un mot : Maj+O.
 - Lecture sur tout le web : Maj + survol d'un mot (définition), Maj + glisser ou Maj + clic pour traduire une phrase entière.
-- Sauvegarde et synchronisation entre appareils via un fichier caché de ton Google Drive (cartes, mots, statistiques, réglages d'affichage), avec fusion des changements et garde-fous contre les suppressions massives. Il faut créer un ID client Google (guide dans l'onglet Réglages).
+- Compte Kotoba (e-mail et mot de passe, base Supabase) pour synchroniser cartes, bibliothèque et découvertes entre ordinateurs ; préparation de la base : `server/supabase.sql`. Données personnelles : `PRIVACY.md`.
+- Option : sauvegarde et synchronisation via un fichier caché de ton Google Drive (cartes, mots, statistiques, réglages d'affichage), avec fusion des changements et garde-fous contre les suppressions massives. Il faut créer un ID client Google (guide dans l'onglet Réglages).
 - Vidéo sans sous-titres : transcription automatique du son de l'onglet, avec isolation des voix (RNNoise).
   Trois moteurs au choix : Chrome (gratuit, aperçu rapide), **Whisper local** (gratuit, sur la carte graphique via WebGPU)
   et Whisper via l'API OpenAI (payant).

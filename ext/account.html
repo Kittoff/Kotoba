@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Kotoba : compte</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b1020; color: #e5e7eb; font: 15px/1.55 system-ui, sans-serif; }
+  .card { width: min(440px, calc(100vw - 32px)); background: #111827; border: 1px solid #1f2937; border-radius: 16px; padding: 26px 28px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  h1 { font-size: 20px; margin: 0 0 10px; } h1 span { color: #93c5fd; }
+  p { color: #cbd5e1; margin: 8px 0; }
+  input { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f3f4f6; font-size: 15px; }
+  button { margin-top: 10px; background: #2563eb; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  .ok { color: #86efac; } .bad { color: #fca5a5; }
+</style></head>
+<body><div class="card" id="box"><h1><span>言葉</span> Kotoba</h1><p>Un instant…</p></div>
+<script src="account-page.js"></script></body></html>

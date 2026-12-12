@@ -31,7 +31,7 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--mu); font-weight: 500; }
   td .jp { font-size: 17px; }
   .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
-  input[type=text], input[type=password], input[type=search], select, textarea { background: #0f172a; border: 1px solid #334155; color: var(--tx); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  input[type=text], input[type=email], input[type=password], input[type=search], select, textarea { background: #0f172a; border: 1px solid #334155; color: var(--tx); border-radius: 8px; padding: 8px 10px; font: inherit; }
   textarea { width: 100%; min-height: 120px; }
   label.f { display: block; margin: 14px 0 4px; color: var(--mu); font-size: 13px; }
   .x { background: transparent; color: #f87171; padding: 4px 8px; }
@@ -151,7 +151,7 @@
     <h2 style="margin-top:34px">Révisions</h2>
     <label class="f">Une carte devient « mot connu » quand son intervalle atteint (jours)</label><input type="text" id="autoKnownDays" style="width:80px">
     <h2 id="ytset" style="margin-top:34px">Découvertes YouTube</h2>
-    <p class="muted">Pour que Kotoba te propose des vidéos et des chaînes japonaises proches de celles que tu ajoutes (onglet « À regarder »), il lui faut une clé gratuite de l'API YouTube. Elle reste sur cet ordinateur (elle n'est pas synchronisée). Le quota gratuit permet environ 100 recherches par jour, soit une quarantaine de sources ajoutées ou actualisées.</p>
+    <p class="muted">Pour que Kotoba te propose des vidéos et des chaînes japonaises proches de celles que tu ajoutes (onglet « À regarder »), il lui faut une clé gratuite de l'API YouTube. Avec un compte connecté, elle suit tes autres ordinateurs (option dans « Compte et synchronisation »). Le quota gratuit permet environ 100 recherches par jour, soit une quarantaine de sources ajoutées ou actualisées.</p>
     <label class="f">Clé API YouTube</label>
     <input type="password" id="ytKey" placeholder="AIza…" autocomplete="off" style="width:420px;max-width:100%"> <button id="ytKeySave">Enregistrer et tester</button> <span id="ytKeyMsg" class="muted"></span>
     <details style="margin-top:10px"><summary style="cursor:pointer"><b>Guide : créer la clé</b> <span class="muted">(2 minutes)</span></summary>
@@ -164,11 +164,39 @@
       </ol>
     </details>
     <h2 id="sync" style="margin-top:34px">Compte et synchronisation</h2>
-    <p class="muted">Sauvegarde automatique de tes cartes, de tes mots et de tes statistiques dans ton Google Drive, et synchronisation entre tes appareils. Tu te connectes avec ton compte Google (Kotoba ne gère aucun mot de passe). Les données sont rangées dans un espace caché réservé à Kotoba : Kotoba n'a accès à aucun autre fichier de ton Drive, et personne d'autre ne peut lire ce fichier.</p>
+    <p class="muted">Sauvegarde automatique de tes cartes, mots, statistiques, bibliothèque et découvertes, et synchronisation entre tes ordinateurs. Les données sont rangées dans ton compte Kotoba, que toi seul peux lire.</p>
     <div id="syncOff">
+      <div id="accBox">
+        <p id="accIntro" style="margin:6px 0 4px">Crée ton compte Kotoba (gratuit) avec ton e-mail et un mot de passe : tes cartes te suivent sur tous tes ordinateurs, sans rien configurer.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;max-width:560px">
+          <input type="email" id="accEmail" placeholder="ton@adresse.fr" autocomplete="username" style="flex:1;min-width:200px">
+          <input type="password" id="accPass" placeholder="Mot de passe (8 caractères min.)" autocomplete="current-password" style="flex:1;min-width:200px">
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="primary" id="accLogin">Se connecter</button>
+          <button id="accSignup">Créer un compte</button>
+          <a href="#" id="accForgot" style="color:#93c5fd;font-size:13px">Mot de passe oublié ?</a>
+          <span id="accMsg" class="muted"></span>
+        </div>
+      </div>
+      <details id="driveAlt" style="margin-top:16px"><summary class="muted" style="cursor:pointer">Utiliser plutôt Google Drive (avancé : demande de créer un ID client Google)</summary>
       <label class="f">ID client Google (à créer une seule fois : voir le guide plus bas)</label>
-      <input type="text" id="syncClient" placeholder="123456789-abcdef.apps.googleusercontent.com" autocomplete="off" style="width:480px;max-width:100%">
-      <div style="margin-top:10px"><button class="primary" id="syncConnect">Se connecter avec Google</button> <span id="syncMsg" class="muted"></span></div>
+        <input type="text" id="syncClient" placeholder="123456789-abcdef.apps.googleusercontent.com" autocomplete="off" style="width:480px;max-width:100%">
+        <div style="margin-top:10px"><button class="primary" id="syncConnect">Se connecter avec Google</button> <span id="syncMsg" class="muted"></span></div>
+    <details id="syncGuide" style="margin-top:14px"><summary style="cursor:pointer"><b>Guide : créer l'ID client Google</b> <span class="muted">(5 minutes, une seule fois)</span></summary>
+      <ol class="help">
+        <li>Ouvre la <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" style="color:#93c5fd">console Google Cloud</a> et crée un projet (par exemple « Kotoba »).</li>
+        <li>Menu <b>API et services → Bibliothèque</b>, cherche <b>Google Drive API</b> et clique sur <b>Activer</b>.</li>
+        <li>Ouvre <b>Google Auth Platform</b> (anciennement « écran de consentement OAuth ») et configure-la : nom « Kotoba », ton adresse e-mail, public <b>Externe</b>.</li>
+        <li>Dans <b>Accès aux données</b>, ajoute l'autorisation <code>…/auth/drive.appdata</code> (les autorisations <code>openid</code> et <code>email</code> y sont déjà ou s'ajoutent de la même façon). Ce sont des autorisations non sensibles : Google ne demande aucune validation.</li>
+        <li>Dans <b>Audience</b>, clique sur <b>Publier l'application</b>. Tant qu'elle reste en mode « Test », Google redemande la connexion tous les 7 jours.</li>
+        <li>Dans <b>Clients → Créer un client</b>, choisis le type <b>Application Web</b>, puis dans <b>URI de redirection autorisés</b> colle l'adresse suivante :
+          <div style="margin:6px 0"><code id="syncRedirect" style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:4px 8px;word-break:break-all"></code> <button id="syncCopy">Copier</button></div></li>
+        <li>Copie l'<b>ID client</b> (pas le code secret) dans le champ ci-dessus, puis clique sur « Se connecter avec Google ».</li>
+        <li>Sur un autre ordinateur : installe Kotoba et clique sur « Se connecter avec Google » avec le même ID client. L'adresse de redirection est la même sur tous les ordinateurs (identifiant fixe de l'extension) : rien à ajouter dans la console. Pour ne plus coller l'ID client, mets-le dans <code>ext/common.js</code> (<code>KOTOBA_GOOGLE_CLIENT_ID</code>).</li>
+      </ol>
+    </details>
+      </details>
     </div>
     <div id="syncOn" hidden>
       <p style="margin:6px 0">Connecté avec <b id="syncEmail"></b> <span id="syncPill" class="pill"></span></p>
@@ -194,21 +222,14 @@
         <button id="syncPull">Récupérer le cloud (remplace les données de cet appareil)</button>
         <button id="syncPush">Envoyer cet appareil (remplace le cloud et les autres appareils)</button>
         <button id="syncWipe" style="color:#fca5a5">Se déconnecter et supprimer la copie du cloud</button>
+        <div id="accAdv" hidden style="margin-top:14px;border-top:1px solid #1f2937;padding-top:12px">
+          <b>Compte Kotoba</b>
+          <div style="margin:8px 0;display:flex;gap:8px;flex-wrap:wrap"><input type="password" id="accNewPass" placeholder="Nouveau mot de passe" autocomplete="new-password" style="min-width:220px"><button id="accChangePass">Changer de mot de passe</button></div>
+          <button id="accDelete" style="color:#fca5a5">Supprimer mon compte et mes données en ligne</button>
+          <span id="accMsg2" class="muted"></span>
+        </div>
       </details>
     </div>
-    <details id="syncGuide" style="margin-top:14px"><summary style="cursor:pointer"><b>Guide : créer l'ID client Google</b> <span class="muted">(5 minutes, une seule fois)</span></summary>
-      <ol class="help">
-        <li>Ouvre la <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" style="color:#93c5fd">console Google Cloud</a> et crée un projet (par exemple « Kotoba »).</li>
-        <li>Menu <b>API et services → Bibliothèque</b>, cherche <b>Google Drive API</b> et clique sur <b>Activer</b>.</li>
-        <li>Ouvre <b>Google Auth Platform</b> (anciennement « écran de consentement OAuth ») et configure-la : nom « Kotoba », ton adresse e-mail, public <b>Externe</b>.</li>
-        <li>Dans <b>Accès aux données</b>, ajoute l'autorisation <code>…/auth/drive.appdata</code> (les autorisations <code>openid</code> et <code>email</code> y sont déjà ou s'ajoutent de la même façon). Ce sont des autorisations non sensibles : Google ne demande aucune validation.</li>
-        <li>Dans <b>Audience</b>, clique sur <b>Publier l'application</b>. Tant qu'elle reste en mode « Test », Google redemande la connexion tous les 7 jours.</li>
-        <li>Dans <b>Clients → Créer un client</b>, choisis le type <b>Application Web</b>, puis dans <b>URI de redirection autorisés</b> colle l'adresse suivante :
-          <div style="margin:6px 0"><code id="syncRedirect" style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:4px 8px;word-break:break-all"></code> <button id="syncCopy">Copier</button></div></li>
-        <li>Copie l'<b>ID client</b> (pas le code secret) dans le champ ci-dessus, puis clique sur « Se connecter avec Google ».</li>
-        <li>Sur un autre ordinateur : installe Kotoba et clique sur « Se connecter avec Google » avec le même ID client. L'adresse de redirection est la même sur tous les ordinateurs (identifiant fixe de l'extension) : rien à ajouter dans la console. Pour ne plus coller l'ID client, mets-le dans <code>ext/common.js</code> (<code>KOTOBA_GOOGLE_CLIENT_ID</code>).</li>
-      </ol>
-    </details>
     <h2 style="margin-top:34px">Sauvegarde</h2>
     <button id="backup">Télécharger une sauvegarde</button> <button id="restoreBtn">Restaurer…</button><input type="file" id="restore" accept=".json" hidden>
     <span id="backupMsg" class="muted"></span>

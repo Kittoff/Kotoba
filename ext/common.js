@@ -2,6 +2,10 @@
 // Ce n'est pas un secret (il identifie l'application, pas le compte), mais seuls les comptes ajoutés comme « utilisateurs test »
 // dans la console Google peuvent s'en servir.
 const KOTOBA_GOOGLE_CLIENT_ID = "";
+// Serveur des comptes Kotoba (Supabase). La clé « publishable » est faite pour être publique : les règles de la base
+// (Row Level Security) n'autorisent chaque compte qu'à lire et écrire ses propres données.
+const KOTOBA_SUPABASE_URL = "https://zmyhvlkmpyucredixjtw.supabase.co";
+const KOTOBA_SUPABASE_KEY = "sb_publishable_IsaAbmat78o-7HynZ6bq5w_S5EDAT-O";
 
 // Fonctions partagées : réglages par défaut, révisions espacées, envoi vers Anki.
 const KOTOBA_DEFAULTS = {

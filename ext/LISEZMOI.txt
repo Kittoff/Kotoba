@@ -78,7 +78,12 @@ UTILISATION
   YouTube (Réglages → Découvertes YouTube, guide de 2 minutes) ; le quota gratuit permet environ 100 recherches par jour.
 - Raccourcis : Maj+R rejouer · Maj+S coach de prononciation · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+O rōmaji · Maj+H masquer.
 
-SAUVEGARDE ET SYNCHRONISATION (Google Drive) : onglet Réglages → « Compte et synchronisation ».
+COMPTE KOTOBA : onglet Réglages → « Compte et synchronisation ». Crée un compte avec ton e-mail et un mot de passe : tout ce qui est
+décrit ci-dessous est synchronisé avec tes autres ordinateurs, sans rien configurer. « Mot de passe oublié ? » envoie un lien par
+e-mail ; « Réglages avancés » permet de changer de mot de passe ou de supprimer le compte et ses données en ligne.
+Google Drive reste possible à la place du compte (option repliée, qui demande de créer un ID client Google).
+
+SAUVEGARDE ET SYNCHRONISATION (compte Kotoba ou Google Drive) :
 Tes cartes, tes mots, tes statistiques, ta bibliothèque « À regarder », tes découvertes YouTube (sources, suggestions, vidéos
 écartées) et, si tu veux, tes réglages d'affichage et ta clé YouTube sont enregistrés dans un fichier caché de ton Google Drive,
 visible par Kotoba seulement, et fusionnés entre tes appareils : tu peux ajouter, réviser et supprimer des cartes partout sans

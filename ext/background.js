@@ -1,5 +1,5 @@
 // Chrome : service worker + document caché. Firefox : page d'arrière-plan qui fait tout elle-même.
-if (typeof importScripts === "function") importScripts("common.js", "sync.js", "drive.js", "syncbg.js", "yt.js", "ytbg.js");
+if (typeof importScripts === "function") importScripts("common.js", "sync.js", "drive.js", "account.js", "syncbg.js", "yt.js", "ytbg.js");
 const HAS_OFFSCREEN = !!(chrome.offscreen && chrome.offscreen.createDocument);
 const NO_LIVE = "La transcription automatique n'est disponible que dans Chrome (Firefox ne sait pas encore transcrire le son).";
 
@@ -60,6 +60,11 @@ async function handle(msg) {
     case "ytHide": return KotobaYTBG.hide(msg.id);
     case "syncSetClientId": return KotobaSyncBG.setClientId(msg.clientId);
     case "syncConnect": return syncReply(() => KotobaSyncBG.connect({ clientId: msg.clientId }));
+    case "accountAuth": return syncReply(() => KotobaSyncBG.account({ mode: msg.mode, email: msg.email, password: msg.password }));
+    case "accountLink": return syncReply(() => KotobaSyncBG.fromLink(msg.params));
+    case "accountRecover": return syncReply(() => KotobaSyncBG.recover(msg.email));
+    case "accountPassword": return syncReply(() => KotobaSyncBG.setPassword(msg.password));
+    case "accountDelete": return syncReply(() => KotobaSyncBG.deleteAccount());
     case "syncNow": return syncReply(() => KotobaSyncBG.run({ interactive: true, force: !!msg.force }));
     case "syncPush": return syncReply(() => KotobaSyncBG.push());
     case "syncPull": return syncReply(() => KotobaSyncBG.pull());

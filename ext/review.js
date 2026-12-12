@@ -321,14 +321,25 @@ let sync = null;
 async function drawSync() {
   try { sync = await send({ type: "syncStatus" }); } catch { return; }
   if (!sync || sync.error) return;
-  $("syncOff").hidden = !!sync.connected;
+  const kotoba = sync.provider === "kotoba";
+  // session du compte Kotoba expirée : on remontre le formulaire de connexion, avec l'adresse
+  const relog = sync.connected && kotoba && sync.needsAuth;
+  $("syncOff").hidden = !!sync.connected && !relog;
   $("syncOn").hidden = !sync.connected;
+  $("accBox").hidden = !sync.accountAvailable;
+  $("accIntro").textContent = relog ? "Ta session a expiré : entre ton mot de passe pour reprendre la synchronisation." : "Crée ton compte Kotoba (gratuit) avec ton e-mail et un mot de passe : tes cartes te suivent sur tous tes ordinateurs, sans rien configurer.";
+  $("accSignup").hidden = relog;
+  if (relog && !$("accEmail").value) $("accEmail").value = sync.email || "";
+  $("driveAlt").hidden = relog;
+  if (!sync.accountAvailable) $("driveAlt").open = true;
+  $("accAdv").hidden = !(sync.connected && kotoba);
+  $("syncWipe").textContent = kotoba ? "Se déconnecter et effacer mes données en ligne (le compte reste)" : "Se déconnecter et supprimer la copie du cloud";
   if (document.activeElement !== $("syncClient")) $("syncClient").value = sync.clientId || "";
   $("syncRedirect").textContent = sync.redirectUrl || "(indisponible dans ce navigateur)";
   $("syncPrefs").checked = sync.prefs !== false;
   $("syncYtKey").checked = sync.ytKey !== false;
   if (!sync.connected) return;
-  $("syncEmail").textContent = sync.email || "ton compte Google";
+  $("syncEmail").textContent = (sync.email || "ton compte") + (kotoba ? " (compte Kotoba)" : " (Google Drive)");
   const pill = sync.blocked ? ["en pause", "#78350f"] : sync.needsAuth ? ["reconnexion nécessaire", "#78350f"] : sync.lastError ? ["erreur", "#7f1d1d"] : sync.running ? ["en cours…", "#1e3a8a"] : ["à jour", "#14532d"];
   $("syncPill").textContent = pill[0];
   $("syncPill").style.background = pill[1];
@@ -371,7 +382,7 @@ const askPush = () => confirm("Le cloud — et donc tes autres appareils — pre
 $("syncPull").onclick = askPull; $("syncWarnPull").onclick = askPull;
 $("syncPush").onclick = askPush; $("syncWarnPush").onclick = askPush;
 $("syncUndo").onclick = () => confirm("Rétablir l'état de cet appareil d'avant la dernière synchronisation ? Les éléments rétablis seront aussi renvoyés vers le cloud.") && syncDo("Annulation…", { type: "syncUndo" }, "syncUndo");
-$("syncOut").onclick = () => confirm("Se déconnecter ? Tes cartes restent sur cet appareil et dans le cloud.") && syncDo("Déconnexion…", { type: "syncDisconnect" }, "syncOut");
+$("syncOut").onclick = () => confirm("Se déconnecter ? Tes cartes restent sur cet appareil et dans ton compte.") && syncDo("Déconnexion…", { type: "syncDisconnect" }, "syncOut");
 $("syncWipe").onclick = () => confirm("Supprimer la copie du cloud et se déconnecter ? Tes cartes restent sur cet appareil, mais tes autres appareils ne recevront plus rien.") && syncDo("Suppression…", { type: "syncDisconnect", deleteCloud: true }, "syncWipe");
 $("syncPrefs").onchange = () => send({ type: "syncPrefs", on: $("syncPrefs").checked });
 $("syncYtKey").onchange = () => send({ type: "syncYtKey", on: $("syncYtKey").checked });
@@ -584,5 +595,49 @@ $("ytKeySave").onclick = async () => {
   $("ytKeyMsg").textContent = r.error ? r.error : $("ytKey").value.trim() ? "Clé enregistrée ✓" : "Clé supprimée.";
 };
 chrome.storage.local.get("ytCfg").then((d) => { if (d.ytCfg && d.ytCfg.key) $("ytKey").value = d.ytCfg.key; });
+
+// ---------- Compte Kotoba ----------
+const accSay = (t, id = "accMsg") => { $(id).textContent = t || ""; };
+async function accDo(mode) {
+  const email = $("accEmail").value.trim(), password = $("accPass").value;
+  if (!email || !password) return accSay("Entre ton e-mail et ton mot de passe.");
+  $("accLogin").disabled = $("accSignup").disabled = true;
+  accSay(mode === "signup" ? "Création du compte…" : "Connexion…");
+  try {
+    const r = await send({ type: "accountAuth", mode, email, password });
+    if (r && r.error) accSay(r.error);
+    else if (r && r.confirm) accSay("Compte créé ! Clique sur le lien reçu par e-mail pour confirmer ton adresse (pense à regarder dans les indésirables).");
+    else { $("accPass").value = ""; accSay(""); syncSay(syncResult(r)); }
+  } catch (e) { accSay(String(e.message || e)); }
+  $("accLogin").disabled = $("accSignup").disabled = false;
+  await drawSync();
+}
+$("accLogin").onclick = () => accDo("login");
+$("accSignup").onclick = () => accDo("signup");
+$("accPass").addEventListener("keydown", (e) => { if (e.key === "Enter") accDo("login"); });
+$("accForgot").onclick = async (e) => {
+  e.preventDefault();
+  const email = $("accEmail").value.trim();
+  if (!email) return accSay("Entre d'abord ton adresse e-mail, puis clique de nouveau sur « Mot de passe oublié ? ».");
+  accSay("Envoi…");
+  const r = await send({ type: "accountRecover", email });
+  accSay(r && r.error ? r.error : "Si un compte existe avec cette adresse, un e-mail vient de partir : clique sur son lien pour choisir un nouveau mot de passe.");
+};
+$("accChangePass").onclick = async () => {
+  const p = $("accNewPass").value;
+  accSay("Enregistrement…", "accMsg2");
+  const r = await send({ type: "accountPassword", password: p });
+  accSay(r && r.error ? r.error : "Mot de passe changé ✓", "accMsg2");
+  if (!(r && r.error)) $("accNewPass").value = "";
+};
+$("accDelete").onclick = async () => {
+  const typed = prompt("Ton compte Kotoba et toutes tes données en ligne seront supprimés définitivement. Tes cartes restent sur cet ordinateur.\n\nPour confirmer, tape SUPPRIMER :");
+  if (typed !== "SUPPRIMER") return;
+  accSay("Suppression…", "accMsg2");
+  const r = await send({ type: "accountDelete" });
+  accSay(r && r.error ? r.error : "", "accMsg2");
+  await drawSync();
+  if (!(r && r.error)) accSay("Compte supprimé. Tes cartes sont toujours sur cet ordinateur.");
+};
 
 load().then(showTab);

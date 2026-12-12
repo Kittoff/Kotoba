@@ -1,7 +1,8 @@
-// Synchronisation des cartes avec Google Drive : orchestration (déclencheurs, application sûre au stockage local, garde-fous).
+// Synchronisation : orchestration (déclencheurs, application sûre au stockage local, garde-fous).
+// Deux rangements possibles : le compte Kotoba (provider « kotoba », base Supabase) ou Google Drive (provider « drive »).
 // Tourne dans le service worker (Chrome) ou la page d'arrière-plan (Firefox).
 (function (global) {
-  const S = global.KotobaSync, D = global.KotobaDrive;
+  const S = global.KotobaSync, D = global.KotobaDrive, A = global.KotobaAccount;
   const KEYS = ["cards", "words", "settings", "stats", "ytSeeds", "ytHide", "ytDisc", "ytCfg", "libIdx"];
   const isSyncKey = (k) => KEYS.includes(k) || k.startsWith("lib:");
   // Lecture de tout ce qui est synchronisé ; les épisodes de la bibliothèque sont rangés chacun sous une clé lib:*
@@ -21,7 +22,7 @@
     if (rm.length) await chrome.storage.local.remove(rm);
   }
   const optsFor = (cfg) => ({ prefs: cfg.prefs !== false, ytKey: cfg.ytKey !== false });
-  const DEFAULT_CFG = { connected: false, clientId: "", email: "", prefs: true, fileId: "", lastSync: 0, lastError: null, needsAuth: false, blocked: null, last: null };
+  const DEFAULT_CFG = { provider: "drive", userId: "", connected: false, clientId: "", email: "", prefs: true, fileId: "", lastSync: 0, lastError: null, needsAuth: false, blocked: null, last: null };
 
   let serial = (fn) => fn();   // file d'attente des écritures (voir background.js)
   let connectedCache = false;
@@ -65,9 +66,32 @@
     return fileId;
   }
 
+  // ---------- Rangements ----------
+  // load() -> { doc, ver } ; save(doc, ver) -> ver ; une écriture concurrente lève une erreur « conflict » (la synchro recommence)
+  function remoteFor(cfg, interactive) {
+    if (cfg.provider === "kotoba") {
+      return {
+        async load() { const r = await A.load(); if (r.doc) parseDoc(r.doc); return { doc: r.doc, ver: r.rev }; },
+        async save(doc, ver) { return A.save(doc, ver); },
+        async wipe() { await A.wipe(); return 1; },
+        fileId: () => "",
+      };
+    }
+    D.cfg.clientId = cfg.clientId;
+    D.cfg.loginHint = cfg.email;
+    const api = D.session(!!interactive);
+    return {
+      async load(now) { const r = await fetchRemote(api, now || Date.now()); return { doc: r.remote, ver: { fileId: r.fileId, extra: r.extra } }; },
+      async save(doc, ver) { const id = await writeRemote(api, ver.fileId, ver.extra, doc); return { fileId: id, extra: [] }; },
+      async wipe() { let n = 0; for (const f of await api.list()) { await api.remove(f.id); n++; } return n; },
+      fileId: (ver) => (ver && ver.fileId) || "",
+    };
+  }
+
   async function doSync(opts) {
     for (let i = 0; i < 3; i++) {
-      const r = await doSyncOnce(opts);
+      let r;
+      try { r = await doSyncOnce(opts); } catch (e) { if (e && e.code === "conflict") continue; throw e; }
       if (!r.stale) return r;
     }
     throw new Error("Les données changent trop vite pour être synchronisées, réessaie dans un instant.");
@@ -76,15 +100,14 @@
   async function doSyncOnce(opts) {
     const cfg = await getCfg();
     if (!cfg.connected) return { skipped: true };
-    D.cfg.clientId = cfg.clientId;
-    D.cfg.loginHint = cfg.email;
-    const api = D.session(!!opts.interactive);
+    const R = remoteFor(cfg, opts.interactive);
     const now = Date.now();
     const groups = groupsFor(cfg);
     const o = optsFor(cfg);
 
-    const { remote, fileId: fid, extra } = await fetchRemote(api, now);
-    let fileId = fid;
+    const { doc: remote, ver: ver0 } = await R.load(now);
+    let ver = ver0;
+    const extra = (ver && ver.extra) || [];
 
     // 1) fusion (lecture du local + calcul, sans réseau)
     const p1 = await serial(async () => {
@@ -101,7 +124,8 @@
     }
 
     // 2) envoi au cloud
-    if (res.changed.remote || extra.length) fileId = await writeRemote(api, fileId, extra, res.doc);
+    if (res.changed.remote || extra.length) ver = await R.save(res.doc, ver);
+    const fileId = R.fileId(ver);
 
     // 3) application au stockage local, seulement si rien n'a bougé entre-temps
     const out = await serial(async () => {
@@ -175,24 +199,52 @@
     await D.forgetToken();
     const me = await D.session(true).me();   // ouvre la fenêtre de connexion Google
     await chrome.storage.local.remove(["syncBase", "syncUndo"]);
-    await setCfg({ clientId, connected: true, email: me.email, fileId: "", lastError: null, needsAuth: false, blocked: null, last: null });
+    await setCfg({ provider: "drive", userId: "", clientId, connected: true, email: me.email, fileId: "", lastError: null, needsAuth: false, blocked: null, last: null });
     return run({ interactive: true });
+  }
+
+  // Compte Kotoba : connexion (mode « login ») ou création (« signup »), puis première synchronisation
+  async function account({ mode, email, password }) {
+    let s;
+    if (mode === "signup") {
+      const r = await A.signUp(email, password);
+      if (r.confirm) return { ok: true, confirm: true };
+      s = r.session;
+    } else s = await A.signIn(email, password);
+    return accountReady(s);
+  }
+  // Session obtenue (formulaire ou lien reçu par e-mail)
+  async function accountReady(s) {
+    const old = await getCfg();
+    // autre compte, ou on quitte Google Drive : la base de comparaison de l'ancienne synchro ne vaut plus
+    if (old.provider !== "kotoba" || old.userId !== s.user.id) await chrome.storage.local.remove(["syncBase", "syncUndo"]);
+    if (old.provider === "drive" && old.connected) { try { await D.revoke(); } catch {} }
+    await setCfg({ provider: "kotoba", userId: s.user.id, connected: true, email: s.user.email, fileId: "", lastError: null, needsAuth: false, blocked: null, last: old.userId === s.user.id ? old.last : null });
+    return run({ interactive: true });
+  }
+  async function fromLink(params) { return accountReady(await A.fromLink(params)); }
+  async function recover(email) { return A.recover(email); }
+  async function setPassword(password) { return A.setPassword(password); }
+  async function deleteAccount() {
+    const cfg = await getCfg();
+    if (cfg.provider !== "kotoba" || !cfg.connected) throw new Error("Pas connecté à un compte Kotoba.");
+    await A.deleteAccount();
+    clearTimeout(timer); timer = null; timerAt = 0;
+    await chrome.storage.local.remove(["syncBase", "syncUndo"]);
+    await setCfg({ connected: false, userId: "", email: "", lastSync: 0, lastError: null, needsAuth: false, blocked: null, last: null });
+    return { ok: true };
   }
 
   async function disconnect({ deleteCloud } = {}) {
     const cfg = await getCfg();
     let deleted = 0, warn = "";
     if (deleteCloud && cfg.connected) {
-      try {
-        D.cfg.clientId = cfg.clientId; D.cfg.loginHint = cfg.email;
-        const api = D.session(true);
-        for (const f of await api.list()) { await api.remove(f.id); deleted++; }
-      } catch (e) { warn = String(e.message || e); }
+      try { deleted = await remoteFor(cfg, true).wipe(); } catch (e) { warn = String(e.message || e); }
     }
-    await D.revoke();
+    if (cfg.provider === "kotoba") await A.signOut(); else await D.revoke();
     clearTimeout(timer); timer = null; timerAt = 0;
     await chrome.storage.local.remove(["syncBase", "syncUndo"]);
-    await setCfg({ connected: false, email: "", fileId: "", lastSync: 0, lastError: null, needsAuth: false, blocked: null, last: null });
+    await setCfg({ connected: false, userId: "", email: "", fileId: "", lastSync: 0, lastError: null, needsAuth: false, blocked: null, last: null });
     return { ok: true, deleted, warn };
   }
 
@@ -200,13 +252,18 @@
   const push = () => exclusive(async () => {
     const cfg = await getCfg();
     if (!cfg.connected) throw new D.DriveError("auth", "Pas connecté.");
-    D.cfg.clientId = cfg.clientId; D.cfg.loginHint = cfg.email;
-    const api = D.session(true), now = Date.now();
-    const files = await api.list();
-    let old = null;
-    try { const docs = []; for (const f of files) docs.push(parseDoc(await api.download(f.id))); old = docs.length ? S.unionDocs(docs, now) : null; } catch (e) { if (e.code && e.code !== "corrupt") throw e; }
-    const doc = await serial(async () => S.replaceDoc(S.localState(await readLocal(), optsFor(cfg)), old, now));
-    const id = await writeRemote(api, files[0] ? files[0].id : "", files.slice(1).map((f) => f.id), doc);
+    const R = remoteFor(cfg, true), now = Date.now();
+    let doc, ver;
+    for (let i = 0; ; i++) {
+      let old = null, v0;
+      try { const r = await R.load(now); old = r.doc; v0 = r.ver; } catch (e) {
+        if (e.code !== "corrupt") throw e;
+        v0 = cfg.provider === "kotoba" ? (await A.load()).rev : { fileId: "", extra: [] };
+      }
+      doc = await serial(async () => S.replaceDoc(S.localState(await readLocal(), optsFor(cfg)), old, now));
+      try { ver = await R.save(doc, v0); break; } catch (e) { if (e.code !== "conflict" || i >= 2) throw e; }
+    }
+    const id = R.fileId(ver);
     await serial(async () => {
       const c = Object.assign(await getCfg(), { fileId: id, lastSync: now, lastError: null, needsAuth: false, blocked: null, last: { local: false, remote: true, deletedHere: 0, counts: S.counts(doc) } });
       await chrome.storage.local.set({ syncBase: doc, syncCfg: c });
@@ -218,12 +275,12 @@
   const pull = () => exclusive(async () => {
     const cfg = await getCfg();
     if (!cfg.connected) throw new D.DriveError("auth", "Pas connecté.");
-    D.cfg.clientId = cfg.clientId; D.cfg.loginHint = cfg.email;
-    const api = D.session(true), now = Date.now();
-    const { remote, fileId, extra } = await fetchRemote(api, now);
+    const R = remoteFor(cfg, true), now = Date.now();
+    const { doc: remote, ver } = await R.load(now);
     if (!remote) throw new Error("Rien à récupérer : le cloud est vide.");
     const doc = S.normDoc(remote);
-    if (extra.length) await writeRemote(api, fileId, extra, doc);
+    let fileId = R.fileId(ver);
+    if (ver && ver.extra && ver.extra.length) fileId = R.fileId(await R.save(doc, ver));
     const groups = groupsFor(cfg);
     await serial(async () => {
       const d = await readLocal();
@@ -254,7 +311,7 @@
     const d = await chrome.storage.local.get(["cards", "words", "syncUndo"]);
     let redirectUrl = "";
     try { redirectUrl = D.redirectUrl(); } catch {}
-    return Object.assign({}, cfg, { redirectUrl, running: !!running, localCards: (d.cards || []).length, localWords: Object.keys(d.words || {}).length, undoAt: d.syncUndo ? d.syncUndo.at : 0 });
+    return Object.assign({}, cfg, { accountAvailable: !!(A && A.cfg.url && A.cfg.key), redirectUrl, running: !!running, localCards: (d.cards || []).length, localWords: Object.keys(d.words || {}).length, undoAt: d.syncUndo ? d.syncUndo.at : 0 });
   }
 
   async function setYtKey(on) {
@@ -288,5 +345,5 @@
     }
   }
 
-  global.KotobaSyncBG = { init, status, connect, disconnect, run, push, pull, undo, setPrefs, setYtKey, setClientId, getCfg };
+  global.KotobaSyncBG = { init, status, connect, account, fromLink, recover, setPassword, deleteAccount, disconnect, run, push, pull, undo, setPrefs, setYtKey, setClientId, getCfg };
 })(typeof self !== "undefined" ? self : globalThis);
