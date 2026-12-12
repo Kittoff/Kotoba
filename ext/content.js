@@ -299,6 +299,13 @@
       el.addEventListener("mouseover", onWordOver);
       el.addEventListener("mouseleave", scheduleHide);
     }
+    wrapEl.addEventListener("mouseenter", () => { inWrap = true; });
+    wrapEl.addEventListener("mouseleave", (e) => {
+      inWrap = false;
+      // on quitte les sous-titres sans aller vers la fenêtre d'un mot : reprise de la lecture
+      if (popEl && popEl.contains(e.relatedTarget)) return;
+      setTimeout(() => { if (!inWrap && !popCtx) resumeIfPausedByUs(); }, 350);
+    });
     lineEl.addEventListener("click", (e) => { const t = e.target.closest(".t[data-k]"); if (t) openFromEl(t); });
     listEl.addEventListener("click", onListClick);
     listEl.addEventListener("scroll", () => { userScrolledAt = Date.now(); }, { passive: true });
@@ -835,6 +842,12 @@
     if (popCtx && popCtx.src === "web") clearWebHighlight();
     popCtx = null;
     if (keepPlaying) return;
+    // tant que le pointeur reste sur les sous-titres ou leur barre de boutons, la vidéo reste en pause
+    if (inWrap) return;
+    resumeIfPausedByUs();
+  }
+  let inWrap = false;
+  function resumeIfPausedByUs() {
     if (pausedByUs && video && video.paused) video.play().catch(() => {});
     pausedByUs = false;
   }
@@ -1292,6 +1305,7 @@
     ensureUI();
     hidePopup(true);
     if (video && !video.paused) video.pause();
+    pausedByUs = false; // pause voulue : on ne relance pas la vidéo en quittant les sous-titres
     coach.open = true;
     coach.rows = sourceRows().rows.filter((r) => r.text && r.start != null);
     let idx = coach.rows.findIndex((r) => r.text === current.text && Math.abs(r.start - (current.start ?? -99)) < 1.5);
@@ -1733,6 +1747,7 @@
     popRom: popEl && popCtx ? ((popEl.querySelector(".rom") || {}).textContent || "") : "",
     coach: { open: coach.open, text: coach.text, score: coach.score, heard: coach.heard, engine: coach.engine, orig: !!coach.orig, mine: !!coach.mine, msg: coachEl ? ((coachEl.querySelector('.msg') || {}).textContent || '') : '', rec: coach.recording, idx: coach.idx, rows: coach.rows.length, btn: coachEl && coach.open ? Object.fromEntries([...coachEl.querySelectorAll('button[data-a], input[data-a]')].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.a, { x: r.left + r.width / 2, y: r.top + r.height / 2, dis: b.disabled, on: b.checked }]; })) : {} },
     lib: { id: libId, key: libKeyDone, ban: !!(root && root.querySelector('.libban.show')), banText: root ? ((root.querySelector('.libban') || {}).textContent || '') : '' },
+    ui: (() => { const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height }; }; return { word: r(lineEl && lineEl.querySelector('.t[data-k]')), bar: r(barEl), romaji: r(barEl && barEl.querySelector('[data-a="romaji"]')) }; })(),
     sel: { open: selOpen, text: selText, sr: selEl ? (selEl.querySelector('.sr') || {}).textContent || '' : '', tr: selEl ? (selEl.querySelector('.tr') || {}).textContent || '' : '', sx: selEl ? (selEl.querySelector('.sx') || {}).textContent || '' : '',
       w: (() => { const w = selEl && selEl.querySelector('.t[data-k]'); if (!w) return null; const r = w.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, t: w.textContent }; })() },
     pop: popEl && popEl.classList.contains("show") && popCtx ? popCtx.token.text : "",
