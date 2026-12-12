@@ -41,6 +41,7 @@ m = json.load(open(os.path.join(SRC, "manifest.json"), encoding="utf-8"))
 m["background"] = {"scripts": ["lib/kuromoji.js", "analyzer.js", "engine.js", "common.js", "sync.js", "drive.js", "syncbg.js", "yt.js", "ytbg.js", "background.js"]}
 m["permissions"] = [p for p in m["permissions"] if p not in ("offscreen", "tabCapture")]
 m.pop("minimum_chrome_version", None)
+m.pop("key", None)  # identifiant fixe propre à Chrome
 m["description"] = "Sous-titres japonais cliquables sur les vidéos : furigana, dictionnaire, cartes et révisions espacées."
 m["browser_specific_settings"] = {
     "gecko": {

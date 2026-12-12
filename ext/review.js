@@ -326,6 +326,7 @@ async function drawSync() {
   if (document.activeElement !== $("syncClient")) $("syncClient").value = sync.clientId || "";
   $("syncRedirect").textContent = sync.redirectUrl || "(indisponible dans ce navigateur)";
   $("syncPrefs").checked = sync.prefs !== false;
+  $("syncYtKey").checked = sync.ytKey !== false;
   if (!sync.connected) return;
   $("syncEmail").textContent = sync.email || "ton compte Google";
   const pill = sync.blocked ? ["en pause", "#78350f"] : sync.needsAuth ? ["reconnexion nécessaire", "#78350f"] : sync.lastError ? ["erreur", "#7f1d1d"] : sync.running ? ["en cours…", "#1e3a8a"] : ["à jour", "#14532d"];
@@ -373,6 +374,7 @@ $("syncUndo").onclick = () => confirm("Rétablir l'état de cet appareil d'avant
 $("syncOut").onclick = () => confirm("Se déconnecter ? Tes cartes restent sur cet appareil et dans le cloud.") && syncDo("Déconnexion…", { type: "syncDisconnect" }, "syncOut");
 $("syncWipe").onclick = () => confirm("Supprimer la copie du cloud et se déconnecter ? Tes cartes restent sur cet appareil, mais tes autres appareils ne recevront plus rien.") && syncDo("Suppression…", { type: "syncDisconnect", deleteCloud: true }, "syncWipe");
 $("syncPrefs").onchange = () => send({ type: "syncPrefs", on: $("syncPrefs").checked });
+$("syncYtKey").onchange = () => send({ type: "syncYtKey", on: $("syncYtKey").checked });
 $("syncCopy").onclick = () => navigator.clipboard.writeText($("syncRedirect").textContent).then(() => ($("syncCopy").textContent = "Copié ✓"));
 drawSync();
 setInterval(drawSync, 15000);

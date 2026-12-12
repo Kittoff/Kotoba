@@ -105,10 +105,23 @@ with sync_playwright() as p:
     dd=srv('/__state')['files'][0]['doc']; check('ankiDeck' not in dd['prefs'] and 'transcribeEngine' not in dd['prefs'], '11 réglages privés non envoyés')
     A.msg({'type':'syncPrefs','on':False}); A.put({'settings':{**A.store()['settings'],'furigana':True}}); A.sync()
     check(srv('/__state')['files'][0]['doc']['prefs'].get('furigana',{}).get('v') is False, '11 réglages désactivés : plus envoyés')
+    # 11b) bibliothèque, découvertes YouTube et clé YouTube
+    A.ev("()=>chrome.storage.local.set({ytCfg:{key:'AIzaSync'}, ytSeeds:[{key:'v:abc',type:'video',id:'abc',title:'味噌汁',added:1}], ytHide:{zz:1}, ytDisc:{videos:{v1:{id:'v1',title:'和食',from:[{seed:'v:abc'}]}},channels:{}}})")
+    A.msg({'type':'libSave','entry':{'id':'file:ep1','title':'Ep 1','source':'import','url':'','lines':['犬'],'counts':{'犬':3},'ex':{'犬':0}}})
+    A.sync(); B.sync()
+    yb=B.ev("()=>chrome.storage.local.get(['ytCfg','ytSeeds','ytHide','ytDisc'])"); lb=B.ev("()=>kGetLibrary()")
+    check(yb.get('ytCfg',{}).get('key')=='AIzaSync' and len(yb.get('ytSeeds',[]))==1 and yb['ytHide'].get('zz') and 'v1' in yb['ytDisc']['videos'], '11b découvertes YouTube et clé reçues sur B', yb)
+    check(len(lb)==1 and lb[0]['title']=='Ep 1' and lb[0]['counts']['犬']==3, '11b bibliothèque reçue sur B', lb)
+    B.msg({'type':'libDelete','keys':[lb[0]['key']]}); B.sync(); A.sync()
+    check(len(A.ev("()=>kGetLibrary()"))==0, '11b épisode retiré sur B : retiré sur A')
+    A.msg({'type':'syncYtKey','on':False}); A.ev("()=>chrome.storage.local.set({ytCfg:{key:'AIzaNew'}})"); A.sync(); B.sync()
+    check(B.ev("()=>chrome.storage.local.get('ytCfg')")['ytCfg']['key']=='AIzaSync', '11b option décochée : nouvelle clé non envoyée')
     # 12) déconnexion avec suppression du cloud
     keep=A.lemmas(); r=A.msg({'type':'syncDisconnect','deleteCloud':True})
     check(r.get('ok') and r['deleted']==1 and len(srv('/__state')['files'])==0, '12 déconnexion : copie du cloud supprimée', r)
     check(A.lemmas()==keep and not A.store()['syncCfg']['connected'] and 'syncBase' not in A.store(), '12 données locales intactes, état de synchro effacé')
+    # 13) identifiant fixe de l'extension
+    check(A.sw.url.split('/')[2]=='jgilifjifjhannafgoplcdbjlpekccmn' and B.sw.url.split('/')[2]=='jgilifjifjhannafgoplcdbjlpekccmn', '13 même identifiant d\'extension sur les deux appareils', A.sw.url)
     A.close(); B.close()
 print('\n%s (%d vérifications)'%('tout est bon' if not ko[0] else '%d échec(s)'%ko[0], n[0]))
 sys.exit(1 if ko[0] else 0)

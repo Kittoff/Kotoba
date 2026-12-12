@@ -1,3 +1,8 @@
+// ID client Google (OAuth) utilisé par défaut pour la synchronisation : le renseigner ici évite de le coller sur chaque ordinateur.
+// Ce n'est pas un secret (il identifie l'application, pas le compte), mais seuls les comptes ajoutés comme « utilisateurs test »
+// dans la console Google peuvent s'en servir.
+const KOTOBA_GOOGLE_CLIENT_ID = "";
+
 // Fonctions partagées : réglages par défaut, révisions espacées, envoi vers Anki.
 const KOTOBA_DEFAULTS = {
   enabled: true,

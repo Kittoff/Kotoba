@@ -1,8 +1,9 @@
 {
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0vzkfgAngWsDw5xaYtIRQFKgiPQ+RujKiLIbLktVZtgG+K24H/vJBGOX9qxQTj3iQpienmgvqd6xG76eY35Tpy/cmEI0Whc3dumxvgSa3OudWo+MP3IF95n+kKNqXoFoPDUhU+48hrwXNStnYhR+T1jbhLXF23WXJRKZgf8pUSVlViEqfQiAX4RpIx5ky/YTN3db/FtYEa05nubCnWLAzc+FKnweB40dvs6UlQI6LqUe3XHUnnrSQv19l0gp+b/XTwABMMpzbT4Fw7PqTC9RnjsJjqEUwuXXCuGs0qtZN+glcLMlTYSAArXUwVvh9zEemLdZO/Pa1lqEh7JaA7b3awIDAQAB",
   "manifest_version": 3,
   "name": "Kotoba – sous-titres japonais interactifs",
   "short_name": "Kotoba",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "description": "Sous-titres japonais cliquables sur toutes les vidéos : furigana, dictionnaire, cartes et révisions espacées.",
   "minimum_chrome_version": "116",
   "permissions": [

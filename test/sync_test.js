@@ -91,6 +91,46 @@ const lemmas = (d) => d.storage.cards.map((c) => c.lemma).sort().join(",");
   a.del("猫"); a.del("鳥"); cl.doc = S.replaceDoc(S.localState(a.storage), cl.doc, 200); a.base = clone(cl.doc);
   ok(cl.doc.cards["猫"].d === 1 && cl.doc.cards["犬"].v, "16b pierres tombales écrites"); b.sync(cl, 210); ok(lemmas(b) === "犬", "16b B s'aligne", lemmas(b)); }
 
+// 18) découvertes YouTube et bibliothèque : stockage réel (clés lib:* et libIdx), suppression et clé YouTube
+{
+  const read = (st) => Object.assign({}, st, { lib: (st.libIdx || []).map((k) => st[k]).filter(Boolean) });
+  const apply = (st, patch) => { const p = clone(patch); const rm = p.__remove || []; delete p.__remove; Object.assign(st, p); for (const k of rm) delete st[k]; };
+  const dev = () => ({ st: {}, base: null });
+  const sync = (d, cl, now, o) => {
+    const res = S.merge({ local: S.localState(read(d.st), o), base: d.base, remote: clone(cl.doc), now });
+    if (res.changed.remote) cl.doc = clone(res.doc);
+    if (res.changed.local) apply(d.st, S.storagePatch(res.state, read(d.st), res.changed.groups));
+    d.base = clone(res.doc);
+    return res;
+  };
+  const cl = new Cloud(), a = dev(), b = dev();
+  Object.assign(a.st, { ytCfg: { key: "AIzaX" }, ytSeeds: [{ key: "v:abc", type: "video", id: "abc", title: "味噌汁", added: 1 }], ytHide: { zzz: 5 },
+    ytDisc: { videos: { v1: { id: "v1", title: "和食", from: [{ seed: "v:abc" }] } }, channels: { UC1: { id: "UC1", title: "チャンネル" } } },
+    libIdx: ["lib:a", "lib:b"], "lib:a": { key: "lib:a", id: "file:1", title: "Ep 1", counts: { 犬: 2 } }, "lib:b": { key: "lib:b", id: "file:2", title: "Ep 2", counts: { 猫: 1 }, watched: true } });
+  sync(a, cl, 100); sync(b, cl, 110);
+  ok(b.st.ytCfg && b.st.ytCfg.key === "AIzaX", "18 clé YouTube reçue");
+  ok(b.st.ytSeeds.length === 1 && b.st.ytHide.zzz === 5 && b.st.ytDisc.videos.v1.title === "和食" && b.st.ytDisc.channels.UC1, "18 sources, suggestions et « pas intéressé » reçus");
+  ok(S.stable(b.st.libIdx) === S.stable(["lib:a", "lib:b"]) && b.st["lib:b"].watched === true, "18 bibliothèque reçue");
+  // B retire une source et un épisode, A ajoute un épisode
+  b.st.ytSeeds = []; b.st.ytDisc = { videos: {}, channels: {} }; b.st.libIdx = ["lib:b"]; delete b.st["lib:a"];
+  a.st.libIdx = a.st.libIdx.concat(["lib:c"]); a.st["lib:c"] = { key: "lib:c", id: "file:3", title: "Ep 3", counts: {} };
+  sync(b, cl, 200); sync(a, cl, 210); sync(b, cl, 220);
+  ok(a.st.ytSeeds.length === 0 && !a.st.ytDisc.videos.v1, "18 source retirée sur l'autre appareil", a.st.ytSeeds);
+  ok(S.stable(a.st.libIdx) === S.stable(["lib:b", "lib:c"]) && !("lib:a" in a.st), "18 épisode supprimé (clé effacée), ajout conservé", a.st.libIdx);
+  ok(S.stable(b.st.libIdx) === S.stable(["lib:b", "lib:c"]) && b.st["lib:c"].title === "Ep 3", "18 ajout reçu");
+  ok(!sync(a, cl, 230).changed.local && !sync(b, cl, 240).changed.local, "18 stable");
+  // option : ne pas envoyer la clé
+  const c2 = new Cloud(), x = dev();
+  x.st.ytCfg = { key: "AIzaSecret" };
+  sync(x, c2, 10, { ytKey: false });
+  ok(!c2.doc.yt.k, "18 clé non envoyée si l'option est décochée");
+  // document d'une ancienne version (sans yt ni lib) : rien n'est perdu
+  const old = { v: 1, cards: {}, words: {}, prefs: {}, stats: {} };
+  const c3 = new Cloud(); c3.doc = old; const y = dev(); Object.assign(y.st, { libIdx: ["lib:a"], "lib:a": { key: "lib:a", title: "Ep" } });
+  y.base = clone(old); sync(y, c3, 50);
+  ok(y.st["lib:a"] && c3.doc.lib["lib:a"], "18 cloud d'une ancienne version : la bibliothèque est ajoutée, pas supprimée");
+}
+
 // 17) test aléatoire : deux appareils, opérations au hasard, synchronisations à des moments quelconques
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 for (let seed = 1; seed <= 400; seed++) {

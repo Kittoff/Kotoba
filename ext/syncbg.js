@@ -2,14 +2,36 @@
 // Tourne dans le service worker (Chrome) ou la page d'arrière-plan (Firefox).
 (function (global) {
   const S = global.KotobaSync, D = global.KotobaDrive;
-  const KEYS = ["cards", "words", "settings", "stats"];
+  const KEYS = ["cards", "words", "settings", "stats", "ytSeeds", "ytHide", "ytDisc", "ytCfg", "libIdx"];
+  const isSyncKey = (k) => KEYS.includes(k) || k.startsWith("lib:");
+  // Lecture de tout ce qui est synchronisé ; les épisodes de la bibliothèque sont rangés chacun sous une clé lib:*
+  async function readLocal(extra) {
+    const d = await chrome.storage.local.get([...KEYS, ...(extra || [])]);
+    const keys = d.libIdx || [];
+    const e = keys.length ? await chrome.storage.local.get(keys) : {};
+    Object.assign(d, e);
+    d.lib = keys.map((k) => e[k]).filter(Boolean);
+    return d;
+  }
+  // Écriture d'un patch de stockage (avec les épisodes à effacer)
+  async function writePatch(set) {
+    const rm = set.__remove || [];
+    delete set.__remove;
+    await chrome.storage.local.set(set);
+    if (rm.length) await chrome.storage.local.remove(rm);
+  }
+  const optsFor = (cfg) => ({ prefs: cfg.prefs !== false, ytKey: cfg.ytKey !== false });
   const DEFAULT_CFG = { connected: false, clientId: "", email: "", prefs: true, fileId: "", lastSync: 0, lastError: null, needsAuth: false, blocked: null, last: null };
 
   let serial = (fn) => fn();   // file d'attente des écritures (voir background.js)
   let connectedCache = false;
   let running = null, again = false, timer = null, timerAt = 0, lastRunAt = 0;
 
-  async function getCfg() { return Object.assign({}, DEFAULT_CFG, (await chrome.storage.local.get("syncCfg")).syncCfg || {}); }
+  async function getCfg() {
+    const c = Object.assign({}, DEFAULT_CFG, (await chrome.storage.local.get("syncCfg")).syncCfg || {});
+    if (!c.clientId && typeof KOTOBA_GOOGLE_CLIENT_ID === "string") c.clientId = KOTOBA_GOOGLE_CLIENT_ID; // ID client fourni avec l'extension
+    return c;
+  }
   // À n'utiliser qu'en dehors de la file d'écriture ; dedans, écrire syncCfg dans le même set()
   async function setCfg(patch) {
     return serial(async () => {
@@ -21,7 +43,7 @@
   }
   const groupsFor = (cfg) => (cfg.prefs !== false ? S.GROUPS : S.GROUPS.filter((g) => g !== "prefs"));
   const pick = (d, keys) => Object.fromEntries(keys.filter((k) => d[k] !== undefined).map((k) => [k, d[k]]));
-  const touchedKeys = (groups) => groups.map((g) => (g === "prefs" ? "settings" : g));
+  const touchedKeys = (groups, d) => groups.flatMap((g) => g === "prefs" ? ["settings"] : g === "yt" ? ["ytSeeds", "ytHide", "ytDisc", "ytCfg"] : g === "lib" ? ["libIdx", ...((d && d.libIdx) || [])] : [g]);
 
   function parseDoc(x) {
     if (!x || typeof x !== "object" || Array.isArray(x)) throw new D.DriveError("corrupt", "Le fichier du cloud est illisible. Utilise « Envoyer cet appareil » (réglages avancés) pour le remplacer.");
@@ -59,15 +81,15 @@
     const api = D.session(!!opts.interactive);
     const now = Date.now();
     const groups = groupsFor(cfg);
-    const prefs = cfg.prefs !== false;
+    const o = optsFor(cfg);
 
     const { remote, fileId: fid, extra } = await fetchRemote(api, now);
     let fileId = fid;
 
     // 1) fusion (lecture du local + calcul, sans réseau)
     const p1 = await serial(async () => {
-      const d = await chrome.storage.local.get([...KEYS, "syncBase"]);
-      const local = S.localState(d, { prefs });
+      const d = await readLocal(["syncBase"]);
+      const local = S.localState(d, o);
       const res = S.merge({ local, base: d.syncBase || null, remote, now, groups });
       const blocked = d.syncBase && !opts.force ? S.needsConfirm(res, d.syncBase) : null;
       return { local, res, blocked };
@@ -83,13 +105,13 @@
 
     // 3) application au stockage local, seulement si rien n'a bougé entre-temps
     const out = await serial(async () => {
-      const d2 = await chrome.storage.local.get([...KEYS, "syncCfg"]);
+      const d2 = await readLocal(["syncCfg"]);
       const set = { syncBase: res.doc };
       if (res.changed.local) {
-        if (!S.eq(S.localState(d2, { prefs }), p1.local)) return { stale: true };
+        if (!S.eq(S.localState(d2, o), p1.local)) return { stale: true };
         Object.assign(set, S.storagePatch(res.state, d2, res.changed.groups));
         if (res.deletes.local > 0) {
-          const keys = touchedKeys(res.changed.groups);
+          const keys = touchedKeys(res.changed.groups, d2);
           set.syncUndo = { at: now, keys, data: pick(d2, keys) };
         }
       }
@@ -98,7 +120,7 @@
         last: { local: res.changed.local, remote: res.changed.remote, deletedHere: res.deletes.local, counts: S.counts(res.doc) },
       });
       set.syncCfg = c;
-      await chrome.storage.local.set(set);
+      await writePatch(set);
       return {};
     });
     if (out.stale) return { stale: true };
@@ -183,7 +205,7 @@
     const files = await api.list();
     let old = null;
     try { const docs = []; for (const f of files) docs.push(parseDoc(await api.download(f.id))); old = docs.length ? S.unionDocs(docs, now) : null; } catch (e) { if (e.code && e.code !== "corrupt") throw e; }
-    const doc = await serial(async () => S.replaceDoc(S.localState(await chrome.storage.local.get(KEYS), { prefs: cfg.prefs !== false }), old, now));
+    const doc = await serial(async () => S.replaceDoc(S.localState(await readLocal(), optsFor(cfg)), old, now));
     const id = await writeRemote(api, files[0] ? files[0].id : "", files.slice(1).map((f) => f.id), doc);
     await serial(async () => {
       const c = Object.assign(await getCfg(), { fileId: id, lastSync: now, lastError: null, needsAuth: false, blocked: null, last: { local: false, remote: true, deletedHere: 0, counts: S.counts(doc) } });
@@ -204,11 +226,11 @@
     if (extra.length) await writeRemote(api, fileId, extra, doc);
     const groups = groupsFor(cfg);
     await serial(async () => {
-      const d = await chrome.storage.local.get(KEYS);
-      const keys = touchedKeys(groups);
+      const d = await readLocal();
+      const keys = touchedKeys(groups, d);
       const patch = S.storagePatch(S.stateFromDoc(doc), d, groups);
       const c = Object.assign(await getCfg(), { fileId, lastSync: now, lastError: null, needsAuth: false, blocked: null, last: { local: true, remote: false, deletedHere: 0, counts: S.counts(doc) } });
-      await chrome.storage.local.set(Object.assign(patch, { syncBase: doc, syncCfg: c, syncUndo: { at: now, keys, data: pick(d, keys) } }));
+      await writePatch(Object.assign(patch, { syncBase: doc, syncCfg: c, syncUndo: { at: now, keys, data: pick(d, keys) } }));
     });
     return { ok: true, counts: S.counts(doc) };
   });
@@ -218,7 +240,7 @@
       const u = (await chrome.storage.local.get("syncUndo")).syncUndo;
       if (!u) throw new Error("Rien à annuler.");
       const back = {};
-      for (const k of u.keys) back[k] = u.data[k] !== undefined ? u.data[k] : k === "cards" ? [] : {};
+      for (const k of u.keys) back[k] = u.data[k] !== undefined ? u.data[k] : k === "cards" || k === "ytSeeds" || k === "libIdx" ? [] : {};
       await chrome.storage.local.set(back);
       await chrome.storage.local.remove("syncUndo");
       return { ok: true };
@@ -233,6 +255,12 @@
     let redirectUrl = "";
     try { redirectUrl = D.redirectUrl(); } catch {}
     return Object.assign({}, cfg, { redirectUrl, running: !!running, localCards: (d.cards || []).length, localWords: Object.keys(d.words || {}).length, undoAt: d.syncUndo ? d.syncUndo.at : 0 });
+  }
+
+  async function setYtKey(on) {
+    await setCfg({ ytKey: !!on });
+    schedule("ytkey", 1000);
+    return { ok: true };
   }
 
   async function setPrefs(on) {
@@ -250,7 +278,7 @@
     getCfg().then((c) => { connectedCache = !!c.connected; lastRunAt = Math.max(lastRunAt, c.lastSync || 0); if (c.connected) schedule("start", 4000); });
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area !== "local" || !connectedCache) return;
-      const k = Object.keys(ch).filter((x) => KEYS.includes(x));
+      const k = Object.keys(ch).filter(isSyncKey);
       if (!k.length) return;
       schedule("change", k.every((x) => x === "stats") ? 120000 : 8000); // les statistiques bougent sans cesse : on ne les envoie qu'à de longs intervalles
     });
@@ -260,5 +288,5 @@
     }
   }
 
-  global.KotobaSyncBG = { init, status, connect, disconnect, run, push, pull, undo, setPrefs, setClientId, getCfg };
+  global.KotobaSyncBG = { init, status, connect, disconnect, run, push, pull, undo, setPrefs, setYtKey, setClientId, getCfg };
 })(typeof self !== "undefined" ? self : globalThis);

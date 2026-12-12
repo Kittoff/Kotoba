@@ -11,7 +11,8 @@
   const DAY = 86400000;
   const TOMB_TTL = 90 * DAY;           // les pierres tombales sont oubliées au bout de 90 jours
   const VERSION = 1;
-  const GROUPS = ["cards", "words", "prefs", "stats"];
+  // yt : découvertes YouTube (sources, suggestions, « pas intéressé », clé) ; lib : bibliothèque « À regarder »
+  const GROUPS = ["cards", "words", "prefs", "stats", "yt", "lib"];
   // Réglages d'affichage synchronisés : ni clés d'API, ni choix propres à la machine (Anki, carte graphique…)
   const PREF_KEYS = ["furigana", "furiganaKnown", "pauseOnHover", "fontSize", "position", "offset", "colorNew", "autoKnownDays",
     "dual", "dualBlur", "frOnly", "romaji", "voiceLevel", "sidebar", "webLookup"];
@@ -51,10 +52,18 @@
     }
     const prefs = {};
     if (o.prefs !== false) for (const k of PREF_KEYS) if (d.settings && d.settings[k] !== undefined) prefs[k] = d.settings[k];
-    return { cards, words: Object.assign({}, d.words || {}), prefs, stats: Object.assign({}, d.stats || {}) };
+    const yt = {};
+    for (const s of d.ytSeeds || []) if (s && s.key) yt["s:" + s.key] = s;
+    for (const [id, t] of Object.entries(d.ytHide || {})) yt["h:" + id] = t;
+    for (const [id, v] of Object.entries((d.ytDisc && d.ytDisc.videos) || {})) yt["v:" + id] = v;
+    for (const [id, c] of Object.entries((d.ytDisc && d.ytDisc.channels) || {})) yt["c:" + id] = c;
+    if (o.ytKey !== false && d.ytCfg && d.ytCfg.key) yt.k = d.ytCfg.key;
+    const lib = {};
+    for (const e of d.lib || []) if (e && e.key) lib[e.key] = e;
+    return { cards, words: Object.assign({}, d.words || {}), prefs, stats: Object.assign({}, d.stats || {}), yt, lib };
   }
 
-  const emptyDoc = (now) => ({ v: VERSION, app: "kotoba", updated: now || 0, cards: {}, words: {}, prefs: {}, stats: {} });
+  const emptyDoc = (now) => ({ v: VERSION, app: "kotoba", updated: now || 0, cards: {}, words: {}, prefs: {}, stats: {}, yt: {}, lib: {} });
   function normDoc(doc) {
     if (!doc) return null;
     if (doc.v > VERSION) throw new Error("Les données du cloud viennent d'une version plus récente de Kotoba : mets l'extension à jour.");
@@ -128,7 +137,7 @@
     const first = !B;
     const ctx = { now, first };
     const doc = emptyDoc(now);
-    const state = { cards: {}, words: {}, prefs: {}, stats: {} };
+    const state = Object.fromEntries(GROUPS.map((g) => [g, {}]));
     const deletes = { local: 0, remote: 0 };
     let changedLocal = false, changedRemote = false;
     const changedGroups = [];
@@ -189,7 +198,7 @@
   }
   function stateFromDoc(doc) {
     const R = normDoc(doc) || emptyDoc(0);
-    const s = { cards: {}, words: {}, prefs: {}, stats: {} };
+    const s = Object.fromEntries(GROUPS.map((g) => [g, {}]));
     for (const g of GROUPS) for (const [k, e] of Object.entries(R[g])) if (!e.d) s[g][k] = e.v;
     return s;
   }
@@ -202,6 +211,26 @@
       else if (g === "words") patch.words = state.words;
       else if (g === "stats") patch.stats = state.stats;
       else if (g === "prefs") patch.settings = Object.assign({}, current.settings || {}, state.prefs);
+      else if (g === "yt") {
+        const y = state.yt || {}, seeds = [], hide = {}, videos = {}, channels = {};
+        for (const [k, v] of Object.entries(y)) {
+          if (k.startsWith("s:")) seeds.push(v);
+          else if (k.startsWith("h:")) hide[k.slice(2)] = v;
+          else if (k.startsWith("v:")) videos[k.slice(2)] = v;
+          else if (k.startsWith("c:")) channels[k.slice(2)] = v;
+        }
+        patch.ytSeeds = seeds.sort((a, b) => (a.added || 0) - (b.added || 0));
+        patch.ytHide = hide;
+        patch.ytDisc = { videos, channels, updated: (current.ytDisc && current.ytDisc.updated) || 0 };
+        if (y.k) patch.ytCfg = Object.assign({}, current.ytCfg || {}, { key: y.k });
+      } else if (g === "lib") {
+        const L = state.lib || {}, old = current.libIdx || [];
+        const idx = old.filter((k) => has(L, k)).concat(Object.keys(L).filter((k) => !old.includes(k)));
+        patch.libIdx = idx;
+        for (const k of idx) patch[k] = L[k];
+        const gone = old.filter((k) => !has(L, k));
+        if (gone.length) patch.__remove = gone;
+      }
     }
     return patch;
   }

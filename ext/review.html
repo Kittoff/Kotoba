@@ -186,7 +186,9 @@
       <button id="syncUndo" hidden>Annuler la dernière synchronisation</button>
       <button id="syncOut">Se déconnecter</button>
       <span id="syncMsg2" class="muted"></span>
-      <label class="f"><input type="checkbox" id="syncPrefs"> Synchroniser aussi les réglages d'affichage (furigana, taille, rōmaji, couleurs…). Les clés d'API et les choix propres à l'ordinateur (Anki, Whisper local) ne sont jamais envoyés.</label>
+      <label class="f"><input type="checkbox" id="syncPrefs"> Synchroniser aussi les réglages d'affichage (furigana, taille, rōmaji, couleurs…).</label>
+      <label class="f"><input type="checkbox" id="syncYtKey"> Synchroniser aussi la clé YouTube (elle reste dans l'espace privé de ton Drive). Les autres clés d'API et les choix propres à l'ordinateur (Anki, Whisper local) ne sont jamais envoyés.</label>
+      <p class="muted" style="margin-top:6px">Sont synchronisés : cartes, mots, statistiques, bibliothèque « À regarder » et découvertes YouTube (sources, suggestions, vidéos écartées).</p>
       <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Réglages avancés</summary>
         <p class="muted">Kotoba fusionne les changements de chaque appareil : tu peux ajouter, réviser et supprimer des cartes partout sans qu'ils s'écrasent. Ces actions sont à utiliser seulement en cas de problème.</p>
         <button id="syncPull">Récupérer le cloud (remplace les données de cet appareil)</button>
@@ -204,7 +206,7 @@
         <li>Dans <b>Clients → Créer un client</b>, choisis le type <b>Application Web</b>, puis dans <b>URI de redirection autorisés</b> colle l'adresse suivante :
           <div style="margin:6px 0"><code id="syncRedirect" style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:4px 8px;word-break:break-all"></code> <button id="syncCopy">Copier</button></div></li>
         <li>Copie l'<b>ID client</b> (pas le code secret) dans le champ ci-dessus, puis clique sur « Se connecter avec Google ».</li>
-        <li>Sur un autre ordinateur : installe Kotoba, ouvre cette page, ajoute <i>son</i> adresse de redirection à la même liste dans la console Google, puis utilise le même ID client.</li>
+        <li>Sur un autre ordinateur : installe Kotoba et clique sur « Se connecter avec Google » avec le même ID client. L'adresse de redirection est la même sur tous les ordinateurs (identifiant fixe de l'extension) : rien à ajouter dans la console. Pour ne plus coller l'ID client, mets-le dans <code>ext/common.js</code> (<code>KOTOBA_GOOGLE_CLIENT_ID</code>).</li>
       </ol>
     </details>
     <h2 style="margin-top:34px">Sauvegarde</h2>

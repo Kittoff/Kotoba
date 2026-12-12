@@ -65,6 +65,7 @@ async function handle(msg) {
     case "syncPull": return syncReply(() => KotobaSyncBG.pull());
     case "syncUndo": return syncReply(() => KotobaSyncBG.undo());
     case "syncPrefs": return KotobaSyncBG.setPrefs(msg.on);
+    case "syncYtKey": return KotobaSyncBG.setYtKey(msg.on);
     case "syncDisconnect": return syncReply(() => KotobaSyncBG.disconnect({ deleteCloud: !!msg.deleteCloud }));
 
     case "analyze":
