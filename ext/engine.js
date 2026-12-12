@@ -9,6 +9,25 @@ const kotobaEngine = (() => {
     if (shardCache.size > 96) shardCache.delete(shardCache.keys().next().value);
     return p;
   }
+  // Accent de hauteur (données Kanjium, CC BY-SA 4.0) : { écriture: { lecture: [accents] } }
+  const pitchCache = new Map();
+  function pitchShard(n) {
+    if (pitchCache.has(n)) return pitchCache.get(n);
+    const p = fetch(chrome.runtime.getURL(`dict/pitch/${n}.json`)).then((r) => r.json()).catch(() => ({}));
+    pitchCache.set(n, p);
+    if (pitchCache.size > 64) pitchCache.delete(pitchCache.keys().next().value);
+    return p;
+  }
+  // Accents d'un mot : on essaie chaque écriture (kanji puis kana) ; -> { lecture: [accents] }
+  async function pitchOf(forms) {
+    const out = {};
+    for (const f of forms) {
+      if (!f) continue;
+      const d = (await pitchShard(KotobaAnalyzer.shardOf(f)))[f];
+      if (d) for (const [r, a] of Object.entries(d)) if (!out[r]) out[r] = a;
+    }
+    return out;
+  }
   let ready = null;
   function load() {
     if (!ready) {
@@ -100,7 +119,19 @@ const kotobaEngine = (() => {
     if (msg.type === "analyzeMany") return { items: msg.texts.map((t) => an.analyze(t)) };
     if (msg.type === "lookup") {
       const entries = await an.lookup(msg.token);
-      return { entries, rank: an.rank(msg.token, entries) };
+      const e0 = entries[0];
+      const pitch = e0 ? await pitchOf([...(e0.k || []), ...e0.r]) : await pitchOf([msg.token.base, msg.token.text]);
+      return { entries, rank: an.rank(msg.token, entries), pitch };
+    }
+    // [{ word, reading }] -> [[accents] | null], pour la lecture donnée (en hiragana)
+    if (msg.type === "pitchMany") {
+      const out = [];
+      for (const it of msg.items || []) {
+        const p = await pitchOf([it.word, KotobaAnalyzer.kataToHira(it.word)]);
+        const r = KotobaAnalyzer.kataToHira(it.reading || "");
+        out.push(p[r] || (Object.keys(p).length === 1 && !it.reading ? Object.values(p)[0] : null));
+      }
+      return { items: out };
     }
     return { error: "inconnu" };
   }

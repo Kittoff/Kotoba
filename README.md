@@ -11,6 +11,7 @@ Usage personnel.
 - Coach de prononciation (Maj+S) : rejoue la phrase, enregistre ta voix, score syllabe par syllabe (Whisper local, Whisper API ou Chrome) et courbes d'intonation superposées à celle de l'acteur.
 - « Quoi regarder ensuite » : part des mots compris par vidéo ou épisode (import de saisons entières en .srt/.ass/.vtt/.zip), recommandations autour de 90 %, préparation des mots clés en cartes, vidéos « à revoir ».
 - Découvertes YouTube : à partir des vidéos et chaînes ajoutées, suggestions de vidéos et chaînes japonaises proches (API YouTube Data v3, clé gratuite de l'utilisateur).
+- Accent de hauteur de chaque mot (dessin haut/bas, type 平板型/頭高型/中高型/尾高型) dans la fenêtre d'un mot, les cartes et le coach.
 - Rōmaji (Hepburn à macrons) sous les sous-titres, dans le panneau de traduction et dans la fenêtre d'un mot : Maj+O.
 - Lecture sur tout le web : Maj + survol d'un mot (définition), Maj + glisser ou Maj + clic pour traduire une phrase entière.
 - Compte Kotoba (e-mail et mot de passe, base Supabase) pour synchroniser cartes, bibliothèque et découvertes entre ordinateurs ; préparation de la base : `server/supabase.sql`. Données personnelles : `PRIVACY.md`.
@@ -48,7 +49,13 @@ Firefox : même code sans la transcription automatique (pas de capture du son d'
 Chaque composant garde sa propre licence ; vérifie-la avant toute redistribution.
 
 - Dictionnaire : JMdict (EDRDG), converti par `tools/build_dict.py`.
+- Accent de hauteur : Kanjium (CC BY-SA 4.0), converti par `tools/build_pitch.py` (voir plus bas).
 - Analyse morphologique : kuromoji.js avec son dictionnaire (`ext/dict/kuromoji`, `ext/lib/kuromoji.js`).
 - Fréquences : wordfreq (Apache 2.0), voir `tools/build_freq.js`.
 - Suppression du bruit : RNNoise compilé en WebAssembly (`ext/lib/`, licence dans `ext/lib/rnnoise-LICENSE.txt`).
 - Whisper local : Transformers.js (Apache 2.0) et ONNX Runtime Web, récupérés dans `ext/vendor/` par `tools/fetch_vendor.js` (licence Transformers.js : `ext/vendor/LICENSE-transformers.txt`) ; poids Whisper d'OpenAI téléchargés à l'exécution.
+
+
+## Données d'accent de hauteur
+
+`ext/dict/pitch/` est construit par `tools/build_pitch.py` à partir de `accents.txt` du projet [Kanjium](https://github.com/mifunetoshiro/kanjium) (Uros O.), sous licence [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Ces fichiers dérivés sont diffusés sous la même licence.

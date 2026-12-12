@@ -14,7 +14,7 @@
   const DEFAULTS = {
     enabled: true, furigana: true, furiganaKnown: false, pauseOnHover: true,
     fontSize: 30, position: 8, offset: 0, colorNew: true,
-    dual: false, dualBlur: false, frOnly: false, sidebar: false, webLookup: true, romaji: false,
+    dual: false, dualBlur: false, frOnly: false, sidebar: false, webLookup: true, romaji: false, pitch: true,
   };
   // Mode d'affichage : japonais seul, japonais + français, ou français seulement
   const wantTr = () => settings.dual || settings.frOnly;
@@ -224,6 +224,9 @@
     .sel .sr { font-size: 15px; color: #bae6fd; margin: 4px 0 2px; line-height: 1.4; white-space: pre-line; }
     .sel .sr:empty { display: none; }
     .pop .rom { color: #93c5fd; font-size: 13px; margin: -2px 0 4px; }
+    .pa { margin: 4px 0 6px; } .pa svg { display: block; max-width: 100%; height: auto; } .pal { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+    .coach svg.kpitch { width: auto; height: auto; background: none; margin: 0; border-radius: 0; }
+    .coach .cpa { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 2px; } .coach .cpa > div { display: flex; flex-direction: column; align-items: flex-start; } .coach .cpa small { color: #94a3b8; font-size: 11px; }
     .sel .tr { font-size: 14.5px; color: #f3f4f6; }
     .hl { position: fixed; z-index: 2147483645; pointer-events: none; background: rgba(250, 204, 21, .38); border-radius: 3px; box-shadow: 0 0 0 1px rgba(234, 179, 8, .6); }
     .toast { position: fixed; z-index: 2147483647; left: 50%; top: 24px; transform: translateX(-50%); background: #111827; color: #f9fafb; padding: 8px 14px; border-radius: 8px; font: 13px system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
@@ -336,7 +339,7 @@
     rmEl.style.fontSize = Math.max(11, Math.round(settings.fontSize * 0.55)) + "px";
     rmEl.style.display = settings.romaji && !settings.frOnly ? "" : "none";
     barEl.querySelector('[data-a="romaji"]').classList.toggle("on", !!settings.romaji);
-    barEl.querySelector('[data-a="ytadd"]').hidden = !(/(^|\.)youtube\.com$/.test(location.hostname) && /^\/(watch|shorts\/)/.test(location.pathname));
+    barEl.querySelector('[data-a="ytadd"]').style.display = /(^|\.)youtube\.com$/.test(location.hostname) && /^\/(watch|shorts\/)/.test(location.pathname) ? "" : "none";
     lineEl.classList.toggle("nofuri", !settings.furigana);
     lineEl.classList.toggle("nocolor", !settings.colorNew);
     const db = barEl.querySelector('[data-a="dual"]');
@@ -871,9 +874,23 @@
     if (popCtx !== ctx) return;
     popEntries = r.entries || [];
     popRank = r.rank || 0;
+    popPitch = r.pitch || {};
     drawPopup(ctx);
     positionPopup(ctx);
   }
+
+  // Accent de hauteur du mot (forme du dictionnaire) : dessin + type, et les autres accents possibles
+  let popPitch = {};
+  function pitchBlock(word, rd, t) {
+    if (settings.pitch === false || !window.KotobaPitch) return "";
+    const acc = popPitch[KotobaAnalyzer_kataToHira(rd)];
+    if (!acc || !acc.length) return "";
+    const a = KotobaPitch.accent(KotobaAnalyzer_kataToHira(rd), acc[0]);
+    const others = acc.slice(1).map((n) => KotobaPitch.accent(rd, n).circled).join(" ");
+    const conj = t && t.text && t.text !== word && t.base === word ? ` · forme du dictionnaire « ${esc(word)} »` : "";
+    return `<div class="pa">${KotobaPitch.accentSVG(KotobaAnalyzer_kataToHira(rd), acc[0], { scale: 1 })}<div class="pal">accent : ${esc(a.jp)} ${a.circled}${others ? ` <span title="autres prononciations admises">(aussi ${others})</span>` : ""}${conj}</div></div>`;
+  }
+  const KotobaAnalyzer_kataToHira = (s) => String(s || "").replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
   function drawPopup(ctx) {
     const t = ctx.token;
@@ -889,7 +906,7 @@
       const rd = e0.r.includes(t.baseReading) ? t.baseReading : e0.r[0];
       const furi = word !== rd ? `<ruby>${esc(word)}<rt>${esc(rd)}</rt></ruby>` : esc(word);
       const rom = settings.romaji && window.KotobaRomaji ? KotobaRomaji.tokenRomaji({ text: word, reading: rd, pos: t.pos, kind: "word" }) : "";
-      head = `<div class="hw">${furi}</div>${rom ? `<div class="rom">${esc(rom)}</div>` : ""}${tags}`;
+      head = `<div class="hw">${furi}</div>${rom ? `<div class="rom">${esc(rom)}</div>` : ""}${pitchBlock(word, rd, t)}${tags}`;
     } else {
       head = `<div class="hw">${esc(t.base)}</div>${tags}<div class="muted" style="margin-top:6px">Pas trouvé dans le dictionnaire.</div>`;
     }
@@ -1329,7 +1346,7 @@
     coach.start = row.start ?? null;
     coach.end = coach.start != null ? coachEnd(row) : null;
     coach.lines = lines || null;
-    coach.orig = null; coach.origFail = ""; coach.mine = null; coach.score = null; coach.heard = ""; coach.engine = ""; coach.result = null;
+    coach.orig = null; coach.origFail = ""; coach.mine = null; coach.score = null; coach.heard = ""; coach.engine = ""; coach.result = null; coach.pitch = null;
     coachRender();
     if (!coach.lines) {
       const r = await send({ type: "analyze", text: row.text });
@@ -1337,6 +1354,16 @@
       coach.lines = r.lines || [];
     }
     coachRender();
+    // accent de hauteur des mots de la phrase (forme du dictionnaire)
+    coach.pitch = null;
+    if (settings.pitch !== false) {
+      const words = [];
+      for (const t of coach.lines.flat()) if (t.kind === "word" && t.base && /[一-鿿々ァ-ヶぁ-ゖ]/.test(t.base) && !words.some((w) => w.word === t.base)) words.push({ word: t.base, reading: t.baseReading || t.reading || "" });
+      const pr = words.length ? await send({ type: "pitchMany", items: words.slice(0, 12) }) : { items: [] };
+      if (coach.text !== row.text) return;
+      coach.pitch = words.slice(0, 12).map((w, i) => Object.assign({ acc: (pr.items || [])[i] }, w)).filter((w) => w.acc && w.acc.length && w.reading);
+      coachRender();
+    }
   }
 
   function coachPlace() {
@@ -1362,6 +1389,7 @@
         <button data-a="next" title="Phrase suivante" ${navOk && coach.idx < coach.rows.length - 1 ? "" : "disabled"}>▶</button>
         <button data-a="x" title="Fermer (Échap)">✕</button></header>
       <div class="ct">${target}</div>${rom ? `<div class="crm">${esc(rom)}</div>` : ""}
+      ${coach.pitch && coach.pitch.length ? `<div class="cpa" title="Accent de hauteur de chaque mot (forme du dictionnaire) : rouge = haut, bleu = bas, ▼ = le ton descend">${coach.pitch.map((w) => { const rd = KotobaAnalyzer_kataToHira(w.reading); const a = KotobaPitch.accent(rd, w.acc[0]); return `<div>${KotobaPitch.accentSVG(rd, w.acc[0], { scale: 0.85 })}<small>${esc(w.word)} ${a.circled}</small></div>`; }).join("")}</div>` : ""}
       <div class="cb">
         <button data-a="orig" ${canOrig ? "" : `disabled title="${isNetflix ? "Netflix ne permet pas de rejouer un passage" : "Pas de minutage pour cette phrase"}"`}>🔊 Original</button>
         <button data-a="rec" class="${coach.recording ? "rec" : "primary"}">${coach.recording ? "⏹ J'ai fini" : "🎤 Répéter"}</button>
@@ -1744,6 +1772,8 @@
   // Lu par la fenêtre de l'extension pour le diagnostic
   window.__kotobaStatus = () => ({
     rm: rmEl ? rmEl.textContent : "",
+    pitchPop: popEl && popCtx ? ((popEl.querySelector('.pal') || {}).textContent || '') : '',
+    coachPitch: coachEl ? [...coachEl.querySelectorAll('.cpa small')].map((x) => x.textContent) : [],
     popRom: popEl && popCtx ? ((popEl.querySelector(".rom") || {}).textContent || "") : "",
     coach: { open: coach.open, text: coach.text, score: coach.score, heard: coach.heard, engine: coach.engine, orig: !!coach.orig, mine: !!coach.mine, msg: coachEl ? ((coachEl.querySelector('.msg') || {}).textContent || '') : '', rec: coach.recording, idx: coach.idx, rows: coach.rows.length, btn: coachEl && coach.open ? Object.fromEntries([...coachEl.querySelectorAll('button[data-a], input[data-a]')].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.a, { x: r.left + r.width / 2, y: r.top + r.height / 2, dis: b.disabled, on: b.checked }]; })) : {} },
     lib: { id: libId, key: libKeyDone, ban: !!(root && root.querySelector('.libban.show')), banText: root ? ((root.querySelector('.libban') || {}).textContent || '') : '' },
@@ -1791,7 +1821,7 @@
     if (src !== lastSrc) { lastSrc = src; seen.clear(); history = []; resetList(); }
     attachTrack(video);
     place();
-    if (barEl) { const yb = barEl.querySelector('[data-a="ytadd"]'), want = !(/(^|\.)youtube\.com$/.test(location.hostname) && /^\/(watch|shorts\/)/.test(location.pathname)); if (yb.hidden !== want) yb.hidden = want; }
+    if (barEl) { const yb = barEl.querySelector('[data-a="ytadd"]'), show = /(^|\.)youtube\.com$/.test(location.hostname) && /^\/(watch|shorts\/)/.test(location.pathname); const d = show ? "" : "none"; if (yb.style.display !== d) yb.style.display = d; }
     if (!fileCues && !track && !liveOn && (domSel || domEl)) processDom();
     if (settings.sidebar) {
       // la piste de la vidéo peut se charger après coup

@@ -59,6 +59,7 @@ function drawReview() {
     <div id="back" style="display:none">
       <hr style="border:0;border-top:1px solid #1f2937;margin:22px 0">
       <div class="word jp">${ruby(cur.lemma, cur.reading)}</div>
+      <div id="cardPitch" class="pa"></div>
       <div class="meaning">${kEsc(cur.meaning)}</div>
       ${cur.image ? `<img class="shot" src="${cur.image}">` : ""}
       <div class="src"><a href="${kEsc(cur.url)}" target="_blank">${kEsc(cur.title || "Source")}</a> · <a href="#" id="say">🔊 écouter</a></div>
@@ -76,6 +77,19 @@ function reveal() {
   $("show").remove();
   $("say").onclick = (e) => { e.preventDefault(); speak(cur.lemma); };
   speak(cur.lemma);
+  showCardPitch(cur);
+}
+// Accent de hauteur du mot de la carte
+async function showCardPitch(card) {
+  if (data.settings.pitch === false || !window.KotobaPitch) return;
+  const rd = String(card.reading || card.lemma || "").replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  const r = await send({ type: "pitchMany", items: [{ word: card.lemma, reading: rd }] }).catch(() => null);
+  const acc = r && r.items && r.items[0];
+  const box = $("cardPitch");
+  if (!acc || !acc.length || !box || cur !== card) return;
+  const a = KotobaPitch.accent(rd, acc[0]);
+  const others = acc.slice(1).map((n) => KotobaPitch.accent(rd, n).circled).join(" ");
+  box.innerHTML = `${KotobaPitch.accentSVG(rd, acc[0])}<div class="pal">accent : ${kEsc(a.jp)} ${a.circled} — ${kEsc(a.fr)}${others ? ` (aussi ${others})` : ""}</div>`;
 }
 function speak(t) {
   speechSynthesis.cancel();

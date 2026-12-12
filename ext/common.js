@@ -28,6 +28,7 @@ const KOTOBA_DEFAULTS = {
   transcribeEngine: "chrome", // transcription automatique : chrome | whisper (API OpenAI) | local (sur la carte graphique)
   sidebar: false,
   webLookup: true,
+  pitch: true, // accent de hauteur dans la fenêtre d'un mot, le coach et les cartes
 };
 
 // Date locale du jour (AAAA-MM-JJ), clé des statistiques

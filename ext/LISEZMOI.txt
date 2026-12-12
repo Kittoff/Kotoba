@@ -76,6 +76,10 @@ UTILISATION
   chaînes proches (mots-clés de la vidéo), en japonais, avec la raison de chaque suggestion. « ✕ » écarte une suggestion,
   « ＋ Suivre » ajoute une chaîne comme source ; les nouveautés sont cherchées chaque jour. Il faut une clé gratuite de l'API
   YouTube (Réglages → Découvertes YouTube, guide de 2 minutes) ; le quota gratuit permet environ 100 recherches par jour.
+- Accent de hauteur (pitch accent) : la fenêtre d'un mot, le dos des cartes et le coach dessinent l'accent de chaque mot
+  (case rouge = ton haut, bleue = ton bas, ▼ = le ton descend, « が » en pointillé = la particule qui suit) avec son type
+  (平板型 plat, 頭高型, 中高型, 尾高型) et son numéro (⓪, ①…). Il s'agit de la forme du dictionnaire : une forme conjuguée peut
+  changer d'accent. Interrupteur « Accent de hauteur des mots » dans la fenêtre Kotoba. Données : Kanjium (CC BY-SA 4.0).
 - Raccourcis : Maj+R rejouer · Maj+S coach de prononciation · Maj+L liste · Maj+T japonais/français · Maj+F furigana · Maj+O rōmaji · Maj+H masquer.
 
 COMPTE KOTOBA : onglet Réglages → « Compte et synchronisation ». Crée un compte avec ton e-mail et un mot de passe : tout ce qui est

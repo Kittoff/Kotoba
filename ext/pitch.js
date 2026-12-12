@@ -170,7 +170,50 @@
     return "À retravailler : écoute l'original et recommence";
   }
 
-  const API = { resample, f0, clean, curve, morae, tokenMorae, align, compare, verdict };
+  // ---------- Accent de hauteur (pitch accent) ----------
+  // n = numéro d'accent (more après laquelle le ton descend ; 0 = pas de chute). Renvoie le ton (haut/bas) de chaque more.
+  function accent(reading, n) {
+    const m = morae(reading);
+    const M = m.length;
+    const high = m.map((_, i) => (n === 1 ? i === 0 : i > 0 && (n === 0 || i < n)));
+    const particleHigh = n === 0;
+    let type, jp, fr;
+    if (n === 0) { type = "heiban"; jp = "平板型"; fr = "plat : pas de chute, la particule reste haute"; }
+    else if (n === 1) { type = "atamadaka"; jp = "頭高型"; fr = "tête haute : chute après la première more"; }
+    else if (n >= M) { type = "odaka"; jp = "尾高型"; fr = "fin haute : chute sur la particule qui suit"; }
+    else { type = "nakadaka"; jp = "中高型"; fr = `milieu haut : chute après la ${n}ᵉ more`; }
+    return { morae: m, high, particleHigh, n, type, jp, fr, circled: circled(n) };
+  }
+  const circled = (n) => (n === 0 ? "⓪" : n <= 20 ? String.fromCodePoint(0x245f + n) : `(${n})`);
+
+  // Dessin : une case par more (rouge = haut, bleu = bas), reliées par une ligne, ▼ là où le ton chute,
+  // et une particule fantôme (« が ») pour distinguer 平板型 et 尾高型
+  function accentSVG(reading, n, o) {
+    const opt = Object.assign({ particle: true, scale: 1 }, o || {});
+    const a = accent(reading, n);
+    const W = 24, H = 22, STEP = 30, TOP = 12, LOW = 26;
+    const cells = a.morae.map((k, i) => ({ k, hi: a.high[i] }));
+    if (opt.particle) cells.push({ k: "が", hi: a.particleHigh, ghost: true });
+    const x = (i) => 4 + i * STEP, y = (hi) => (hi ? TOP : TOP + LOW);
+    const width = x(cells.length - 1) + W + 4, height = TOP + LOW + H + 4;
+    const pts = cells.map((c, i) => `${x(i) + W / 2},${y(c.hi) + H / 2}`).join(" ");
+    const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+    let out = `<svg class="kpitch" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${Math.round(width * opt.scale)}" height="${Math.round(height * opt.scale)}" role="img" aria-label="${esc(a.jp + " " + a.circled)}">`;
+    out += `<polyline points="${pts}" fill="none" stroke="#9f1239" stroke-width="2" stroke-linejoin="round"/>`;
+    cells.forEach((c, i) => {
+      const fill = c.ghost ? "none" : c.hi ? "#e05a5f" : "#3b82c4";
+      const stroke = c.ghost ? (c.hi ? "#e05a5f" : "#3b82c4") : "none";
+      out += `<rect x="${x(i)}" y="${y(c.hi)}" width="${W}" height="${H}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.5"${c.ghost ? ' stroke-dasharray="3 2"' : ""}/>`;
+      out += `<text x="${x(i) + W / 2}" y="${y(c.hi) + H / 2 + 5}" text-anchor="middle" font-size="${c.k.length > 1 ? 11 : 14}" font-weight="700" font-family="Hiragino Sans, Noto Sans JP, Yu Gothic, Meiryo, sans-serif" fill="${c.ghost ? "#94a3b8" : "#fff"}">${esc(c.k)}</text>`;
+    });
+    if (a.n > 0) { // ▼ au-dessus de la dernière more haute
+      const cx = x(a.n - 1) + W - 2;
+      out += `<path d="M${cx - 5} 1 L${cx + 5} 1 L${cx} 8 Z" fill="#e05a5f"/>`;
+    }
+    return out + "</svg>";
+  }
+
+  const API = { resample, f0, clean, curve, morae, tokenMorae, align, compare, verdict, accent, accentSVG };
   global.KotobaPitch = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof self !== "undefined" ? self : globalThis);

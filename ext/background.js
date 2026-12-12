@@ -77,6 +77,7 @@ async function handle(msg) {
     case "analyzeMany":
     case "translate":
     case "lookup":
+    case "pitchMany":
       if (!HAS_OFFSCREEN) return kotobaEngine.handle(msg);
       await ensureOffscreen();
       return chrome.runtime.sendMessage({ ...msg, target: "offscreen" });

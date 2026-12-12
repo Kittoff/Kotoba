@@ -14,7 +14,7 @@
   // yt : découvertes YouTube (sources, suggestions, « pas intéressé », clé) ; lib : bibliothèque « À regarder »
   const GROUPS = ["cards", "words", "prefs", "stats", "yt", "lib"];
   // Réglages d'affichage synchronisés : ni clés d'API, ni choix propres à la machine (Anki, carte graphique…)
-  const PREF_KEYS = ["furigana", "furiganaKnown", "pauseOnHover", "fontSize", "position", "offset", "colorNew", "autoKnownDays",
+  const PREF_KEYS = ["pitch", "furigana", "furiganaKnown", "pauseOnHover", "fontSize", "position", "offset", "colorNew", "autoKnownDays",
     "dual", "dualBlur", "frOnly", "romaji", "voiceLevel", "sidebar", "webLookup"];
 
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
