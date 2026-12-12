@@ -9,6 +9,9 @@ const CH = {
   UCeng: { title: "Cooking With Tom", desc: "Easy western recipes in English", subs: 900000, videos: 800 },
   UCbento: { title: "お弁当と和食の時間", desc: "毎朝のお弁当作りと和食レシピ", subs: 33000, videos: 210 },
 };
+// chaînes supplémentaires : 12 japonaises sur le 和食, et une anglaise qui en parle avec quelques mots japonais
+for (let i = 1; i <= 12; i++) CH["UCwa" + i] = { title: "和食の台所" + i, desc: "毎日の和食レシピと料理のコツを紹介するチャンネルです。", subs: 1000 * i, videos: 50 };
+CH.UCjapan = { title: "Japan Food Guide 和食", desc: "We explore Japanese food culture, washoku recipes and travel tips in English every week.", subs: 500000, videos: 300 };
 const chId = (k) => "UC" + pad(k.slice(2), 22).replace(/x/g, "A");
 const V = [];
 const add = (ch, title, dur, cap, tags) => V.push({ id: pad("v" + V.length + ch.slice(2, 6)), ch, title, dur, cap, tags: tags || [] });

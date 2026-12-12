@@ -526,7 +526,7 @@ addEventListener("drop", (e) => { if (!location.hash.startsWith("#regarder")) re
 // ---------- Découvertes YouTube ----------
 const fmtDur = (s) => (!s ? "" : s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
 const fmtNum = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " M" : n >= 1e3 ? Math.round(n / 1e3) + " k" : String(n || 0));
-let ytShowAll = false, ytNote = null;
+let ytShowAll = false, ytShowAllChans = false, ytNote = null;
 async function drawYT() {
   const box = $("ytBox");
   const st = await send({ type: "ytStatus" }).catch(() => ({}));
@@ -550,7 +550,8 @@ async function drawYT() {
   const vids = Object.values(disc.videos).filter((v) => !hide[v.id] && !seedIds.has(v.id) && !libVids.has(v.id))
     .map((v) => Object.assign({ r: KotobaYT.scoreVideo(v, chanPct) }, v)).filter((v) => v.r.score > -0.5).sort((a, b) => b.r.score - a.r.score);
   const chans = Object.values(disc.channels).filter((c) => !hide[c.id] && !seedIds.has(c.id))
-    .map((c) => Object.assign({ r: KotobaYT.scoreChannel(c, chanPct) }, c)).filter((c) => c.r.score > -0.5).sort((a, b) => b.r.score - a.r.score).slice(0, 6);
+    .map((c) => Object.assign({ r: KotobaYT.scoreChannel(c, chanPct) }, c)).filter((c) => KotobaYT.isJapaneseChannel(c) && c.r.score > -0.5).sort((a, b) => b.r.score - a.r.score);
+  const chansShown = ytShowAllChans ? chans.slice(0, 60) : chans.slice(0, 9);
   const why = (o) => {
     const f = (o.from || [])[0], src = f && seedTitle[f.seed];
     const base = f && f.kind === "channel" ? `même chaîne que « ${src} »` : src ? `proche de « ${src} »` : "";
@@ -562,7 +563,7 @@ async function drawYT() {
     <div class="ytadd"><input type="text" id="ytUrl" placeholder="Lien d'une vidéo ou d'une chaîne YouTube (ou @nom)"><button class="primary" id="ytAddBtn">Ajouter</button><button id="ytRefresh" title="Rechercher les nouveautés de toutes les sources">Actualiser</button></div>
     <div class="muted" id="ytMsg">${ytNote && Date.now() - ytNote.at < 15000 ? libEsc(ytNote.text) : `${st.searchesLeft} recherche${st.searchesLeft > 1 ? "s" : ""} restante${st.searchesLeft > 1 ? "s" : ""} aujourd'hui`}</div>
     ${seeds.length ? `<div class="chips">${seeds.map((s) => `<span title="${s.kw && s.kw.length ? "Mots-clés : " + libEsc(s.kw.join(", ")) : ""}">${s.type === "channel" ? "📺" : "▶"} ${libEsc(s.title)}<button data-yrm="${s.key}" title="Retirer cette source">✕</button></span>`).join("")}</div>` : ""}
-    ${chans.length ? `<h3 style="margin-top:14px">Chaînes à découvrir</h3><div class="ygrid">${chans.map((c) => `<div class="ycard"><div class="ychan"><img src="${libEsc(c.thumb)}" alt="" loading="lazy"><div><div class="yt">${libEsc(c.title)}</div><small>${fmtNum(c.subs)} abonnés · ${fmtNum(c.videos)} vidéos</small></div></div><div class="yb"><span class="yr">${why(c)}</span><div class="ya"><button data-yopen="https://www.youtube.com/channel/${c.id}">Ouvrir</button><button data-yfollow="${c.id}">＋ Suivre</button><button class="x" data-yhide="${c.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>` : ""}
+    ${chans.length ? `<h3 style="margin-top:14px">Chaînes à découvrir</h3><div class="ygrid">${chansShown.map((c) => `<div class="ycard"><div class="ychan"><img src="${libEsc(c.thumb)}" alt="" loading="lazy"><div><div class="yt">${libEsc(c.title)}</div><small>${fmtNum(c.subs)} abonnés · ${fmtNum(c.videos)} vidéos</small></div></div><div class="yb"><span class="yr">${why(c)}</span><div class="ya"><button data-yopen="https://www.youtube.com/channel/${c.id}">Ouvrir</button><button data-yfollow="${c.id}">＋ Suivre</button><button class="x" data-yhide="${c.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>${chans.length > chansShown.length ? `<button id="ytMoreChans">Afficher plus de chaînes (${chans.length - chansShown.length})</button>` : ""}` : ""}
     ${vids.length ? `<h3 style="margin-top:14px">Vidéos à découvrir</h3><div class="ygrid">${shown.map((v) => `<div class="ycard"><img src="${libEsc(v.thumb)}" alt="" loading="lazy"><div class="yb"><div class="yt" title="${libEsc(v.title)}">${libEsc(v.title)}</div><small>${libEsc(v.channelTitle)} · ${fmtDur(v.dur)}${v.views ? " · " + fmtNum(v.views) + " vues" : ""}</small><span class="yr">${why(v)}</span><div class="ya"><button class="primary" data-yopen="https://www.youtube.com/watch?v=${v.id}">Regarder</button><button class="x" data-yhide="${v.id}" title="Pas intéressé">✕</button></div></div></div>`).join("")}</div>${vids.length > shown.length ? `<button id="ytMore">Afficher plus (${vids.length - shown.length})</button>` : ""}` : seeds.length ? `<p class="muted">Pas encore de suggestions : clique sur « Actualiser ».</p>` : ""}`;
 }
 const ytSay = (t) => { ytNote = { text: t, at: Date.now() }; const m = $("ytMsg"); if (m) m.textContent = t; };
@@ -583,6 +584,7 @@ $("ytBox").addEventListener("click", async (ev) => {
     ytDo("Recherche de contenus proches…", { type: "ytAdd", url }, (r) => r.duplicate ? "Cette source est déjà dans ta liste." : `Ajouté : ${r.videos} vidéos et ${r.channels} chaînes trouvées${r.searched ? "" : " (recherches du jour épuisées : seulement la chaîne elle-même)"}.`);
   } else if (b.id === "ytRefresh") ytDo("Actualisation…", { type: "ytRefresh", force: true }, (r) => `${r.done} source${r.done > 1 ? "s" : ""} actualisée${r.done > 1 ? "s" : ""}${r.left ? ` · ${r.left} en attente de quota (demain)` : ""}.`);
   else if (b.id === "ytMore") { ytShowAll = true; drawYT(); }
+  else if (b.id === "ytMoreChans") { ytShowAllChans = true; drawYT(); }
   else if (b.dataset.yrm) ytDo("Suppression…", { type: "ytRemove", key: b.dataset.yrm });
   else if (b.dataset.yhide) { b.closest(".ycard").remove(); send({ type: "ytHide", id: b.dataset.yhide }); }
   else if (b.dataset.yopen) window.open(b.dataset.yopen, "_blank", "noopener");

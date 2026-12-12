@@ -79,10 +79,10 @@
           found.forEach((v, i) => { if (v.id !== seed.id) vids.push([v, "search", i]); });
           const hits = new Map();
           for (const [v, kind] of vids) if (kind === "search" && v.channelId !== (chan && chan.id)) hits.set(v.channelId, (hits.get(v.channelId) || 0) + 1);
-          const ids = await yt.searchChannels(query, 10);
-          const want = [...new Set([...ids, ...[...hits].sort((a, b) => b[1] - a[1]).slice(0, 8).map((x) => x[0])])].filter((id) => id !== (chan && chan.id));
+          const ids = await yt.searchChannels(query, 25); // une recherche coûte pareil quel que soit le nombre de résultats
+          const want = [...new Set([...ids, ...[...hits].sort((a, b) => b[1] - a[1]).slice(0, 20).map((x) => x[0])])].filter((id) => id !== (chan && chan.id));
           const info = await yt.channels(want);
-          info.forEach((c) => chans.push([c, Math.max(0, ids.indexOf(c.id)) + (ids.includes(c.id) ? 0 : 10), hits.get(c.id) || 0]));
+          info.filter(Y.isJapaneseChannel).forEach((c) => chans.push([c, Math.max(0, ids.indexOf(c.id)) + (ids.includes(c.id) ? 0 : 10), hits.get(c.id) || 0]));
         }
       }
       // une vidéo trouvée deux fois pour la même source : on garde « de la chaîne »

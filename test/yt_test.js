@@ -28,6 +28,13 @@ ok(Y.scoreVideo(Object.assign({}, base, { from: [{ kind: "search", rank: 0 }, { 
 const lv = Y.scoreVideo(base, { A: 0.9 }), lh = Y.scoreVideo(base, { A: 0.6 });
 ok(lv.score > lh.score && lv.reasons.some((r) => /90 %/.test(r)), "niveau de la chaîne proche de 90 % : bonus", [lv, lh]);
 ok(Y.scoreChannel({ id: "C", title: "Cooking With Tom", desc: "English", from: [{ rank: 0 }] }).score < 0, "chaîne non japonaise écartée");
+const J = Y.isJapaneseChannel;
+ok(J({ title: "まいにち和食キッチン", desc: "和食の作り方を毎日紹介します。" }), "chaîne japonaise");
+ok(J({ title: "Yuyu no Nihongo", desc: "", lang: "ja" }), "langue déclarée japonaise");
+ok(!J({ title: "和食 Lovers", desc: "", lang: "en" }), "langue déclarée anglaise : écartée");
+ok(!J({ title: "Japan Food Guide 和食", desc: "We explore Japanese food culture, washoku recipes and travel tips in English every week." }), "chaîne anglaise avec quelques mots japonais : écartée");
+ok(!J({ title: "Cooking With Tom", desc: "Easy recipes" }), "chaîne sans japonais : écartée");
+ok(J({ title: "ゆる旅", desc: "Tokyo, Kyoto, Osaka : 旅行と温泉の動画を毎週アップしています" }), "titre japonais, description mixte : gardée");
 ok(/^\d{4}-\d{2}-\d{2}$/.test(Y.quotaDay(Date.UTC(2026, 11, 10, 6))) && Y.quotaDay(Date.UTC(2026, 11, 10, 6)) === "2026-12-09", "jour du quota à l'heure du Pacifique");
 console.log(ko ? ko + " échec(s) sur " + n : "tout est bon (" + n + " vérifications)");
 process.exit(ko ? 1 : 0);

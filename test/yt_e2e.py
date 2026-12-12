@@ -50,6 +50,14 @@ with sync_playwright() as p:
     check(any('même chaîne que' in r for r in reasons) and any('proche de' in r for r in reasons) and any('sous-titres' in r for r in reasons), '4 raisons affichées', reasons[:4])
     check(any('tu comprends ~90 %' in r for r in reasons), '4 niveau mesuré sur la chaîne « bento »', reasons)
     pg.screenshot(path='/home/claude/kotoba/yt1.png', full_page=True)
+    # davantage de chaînes : 9 affichées, puis « Afficher plus » ; jamais de chaîne non japonaise
+    nch=pg.locator('#ytBox .ychan').count(); more=pg.is_visible('#ytMoreChans')
+    allc=sw.evaluate("()=>chrome.storage.local.get('ytDisc').then(d=>Object.values(d.ytDisc.channels).map(c=>c.title))")
+    print('    chaînes trouvées :', len(allc))
+    check(nch==9 and more, '4b 9 chaînes affichées et « Afficher plus »', (nch, more))
+    check(len(allc)>=12 and not any('Japan Food Guide' in x or 'Cooking With Tom' in x for x in allc), '4b plus de chaînes cherchées, aucune non japonaise', allc)
+    pg.click('#ytMoreChans'); time.sleep(0.5)
+    check(pg.locator('#ytBox .ychan').count()>9, '4b « Afficher plus » montre les autres chaînes', pg.locator('#ytBox .ychan').count())
     # pas intéressé
     first=pg.locator('#ytBox .ycard').filter(has_text='京都で和食の名店めぐり')
     first.locator('button[data-yhide]').click(); time.sleep(1)

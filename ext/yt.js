@@ -32,6 +32,18 @@
     return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0;
   }
   // la langue de la piste audio, si elle est indiquée, fait foi ; sinon le titre
+  // Chaîne japonaise : langue déclarée japonaise, sinon titre et description majoritairement en japonais
+  // (une chaîne en anglais qui parle du Japon, avec quelques mots japonais, est écartée)
+  function isJapaneseChannel(c) {
+    if (c.lang) return /^ja/i.test(c.lang);
+    const count = (s, re) => (String(s || "").match(re) || []).length;
+    const JPG = /[぀-ヿ㐀-鿿]/g, LAT = /[A-Za-z]/g;
+    const all = (c.title || "") + " " + (c.desc || "");
+    const jp = count(all, JPG), lat = count(all, LAT);
+    if (!jp) return false;
+    const share = jp / (jp + lat / 3); // un mot anglais ~ 3 lettres pour un caractère japonais
+    return JP.test(c.title || "") ? share >= 0.35 : share >= 0.6;
+  }
   const isJapanese = (v) => (v.audioLang ? /^ja/i.test(v.audioLang) : v.lang ? /^ja/i.test(v.lang) : JP.test(v.title || ""));
 
   // Mots-clés de recherche : étiquettes de la vidéo, sinon les noms les plus parlants du titre (analysé)
@@ -70,7 +82,7 @@
     if (c.hits >= 2) reasons.push(`${c.hits} vidéos trouvées sur cette chaîne`);
     const p = chanPct && chanPct[c.id];
     if (p != null) { s += 0.4 - Math.min(0.4, Math.abs(p - 0.9) * 2); reasons.push(`tu comprends ~${Math.round(p * 100)} % sur cette chaîne`); }
-    if (!JP.test((c.title || "") + (c.desc || "")) && !/^ja/i.test(c.lang || "")) s -= 1.5;
+    if (!isJapaneseChannel(c)) s -= 3;
     return { score: s, reasons };
   }
 
@@ -146,7 +158,7 @@
     };
   }
 
-  const API = { cfg, parseUrl, duration, keywords, scoreVideo, scoreChannel, isJapanese, quotaDay, client, YtError };
+  const API = { cfg, parseUrl, duration, keywords, scoreVideo, scoreChannel, isJapanese, isJapaneseChannel, quotaDay, client, YtError };
   global.KotobaYT = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof self !== "undefined" ? self : globalThis);
