@@ -57,6 +57,15 @@ Chaque composant garde sa propre licence ; vérifie-la avant toute redistributio
 - Whisper local : Transformers.js (Apache 2.0) et ONNX Runtime Web, récupérés dans `ext/vendor/` par `tools/fetch_vendor.js` (licence Transformers.js : `ext/vendor/LICENSE-transformers.txt`) ; poids Whisper d'OpenAI téléchargés à l'exécution.
 
 
+## Podcasts (lien Spotify → texte qui suit le son)
+
+Icône Kotoba → **🎧 Podcasts**, colle le lien d'un épisode. Kotoba retrouve le même épisode dans le flux public du podcast (celui des applications de podcasts), le télécharge, le transcrit avec Whisper (local ou ta clé API) et surligne la phrase en cours. Les mots sont cliquables comme sur les vidéos.
+
+- Les exclusivités Spotify n'ont pas de flux public : le son de Spotify n'est pas extrait. Un fichier audio que tu possèdes peut être ouvert directement.
+- Les chansons ne sont pas prises en charge.
+- Les épisodes transcrits restent sur l'ordinateur (pas de synchronisation entre PC pour l'instant).
+- Test de bout en bout : `python test/pod/make_episode.py` puis `python test/podcast_e2e.py` (faux Spotify et faux Whisper).
+
 ## Données d'accent de hauteur
 
 `ext/dict/pitch/` est construit par `tools/build_pitch.py` à partir de `accents.txt` du projet [Kanjium](https://github.com/mifunetoshiro/kanjium) (Uros O.), sous licence [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Ces fichiers dérivés sont diffusés sous la même licence.

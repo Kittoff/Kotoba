@@ -1,7 +1,7 @@
 // Worker : Whisper tourne ici, sur la carte graphique (WebGPU), sans envoyer le son nulle part.
 // Seul le téléchargement du modèle, une fois, passe par Internet (huggingface.co), puis il reste en cache.
 //
-// Messages reçus  : { type:"load", id, model, dtype, device } | { type:"run", id, audio, lang, maxTokens, minTokens } | { type:"info", id }
+// Messages reçus  : { type:"load", id, model, dtype, device } | { type:"run", id, audio, lang, maxTokens, minTokens, timestamps, prompt } | { type:"info", id }
 // Messages émis   : { type:"progress", data } | { type:"done", id, result } | { type:"fail", id, message }
 let T = null;        // bibliothèque Transformers.js (chargée à la demande)
 let asr = null;      // pipeline de reconnaissance
@@ -75,13 +75,43 @@ async function load({ model, dtype, device }) {
   return { device: dev, gpu: gpu && gpu.name, f16: gpu && gpu.f16, loadMs: Math.round(loadMs), warmMs: Math.round(performance.now() - w0) };
 }
 
-async function transcribe(audio, { lang, maxTokens, minTokens }) {
+// timestamps : renvoie aussi des segments horodatés. prompt : court texte « déjà dit », qui donne le style (ponctuation) à Whisper.
+async function transcribe(audio, { lang, maxTokens, minTokens, timestamps, prompt }) {
   const t0 = performance.now();
-  const opts = { language: LANGS[lang] || lang || "japanese", task: "transcribe", return_timestamps: false, max_new_tokens: maxTokens || 120 };
+  const opts = { language: LANGS[lang] || lang || "japanese", task: "transcribe", return_timestamps: !!timestamps, max_new_tokens: maxTokens || 120 };
   if (minTokens) opts.min_new_tokens = minTokens;
-  const out = await asr(audio, opts);
-  const text = Array.isArray(out) ? out.map((o) => o.text).join(" ") : out && out.text;
-  return { text: String(text || ""), ms: Math.round(performance.now() - t0) };
+  if (prompt) {
+    const ids = promptIds(prompt, lang || "ja", !!timestamps);
+    if (ids) { opts.decoder_input_ids = ids; opts.max_new_tokens = Math.min(opts.max_new_tokens, 446 - ids.length); } // 448 positions en tout
+  }
+  let out = null;
+  try { out = await asr(audio, opts); } catch (e) { if (!opts.decoder_input_ids) throw e; }
+  // filet de sécurité : si l'amorce fait échouer le modèle ou ne lui fait rien dire, on recommence sans elle
+  if (opts.decoder_input_ids) {
+    const said = [out].flat().map((o) => (o && o.text) || "").join("").trim();
+    if (!said || said === prompt) return transcribe(audio, { lang, maxTokens, minTokens, timestamps });
+  }
+  const list = Array.isArray(out) ? out : [out];
+  let text = list.map((o) => (o && o.text) || "").join(" "), chunks = null;
+  if (timestamps) chunks = list.flatMap((o) => (o && o.chunks) || []).map((c) => ({ timestamp: [c.timestamp[0], c.timestamp[1]], text: c.text }));
+  if (opts.decoder_input_ids) {
+    // le texte d'amorce est renvoyé en tête du premier segment : on l'enlève
+    const cut = (t) => { const x = t.trimStart(); return x.startsWith(prompt) ? x.slice(prompt.length) : t; };
+    text = cut(text);
+    if (chunks && chunks.length) { chunks[0].text = cut(chunks[0].text); chunks = chunks.filter((c) => c.text.trim()); }
+  }
+  return { text: String(text || ""), chunks, ms: Math.round(performance.now() - t0) };
+}
+// <|startofprev|> amorce <|startoftranscript|> <|langue|> <|transcribe|> [<|notimestamps|>]
+function promptIds(prompt, lang, timestamps) {
+  try {
+    const g = asr.model.generation_config, enc = (t) => asr.tokenizer.encode(t, { add_special_tokens: false });
+    const prev = enc("<|startofprev|>"), l = g.lang_to_id && g.lang_to_id["<|" + lang + "|>"], task = g.task_to_id && g.task_to_id.transcribe;
+    if (prev.length !== 1 || l == null || task == null) return null;
+    const ids = [prev[0], ...enc(prompt), g.decoder_start_token_id, l, task];
+    if (!timestamps && g.no_timestamps_token_id) ids.push(g.no_timestamps_token_id);
+    return ids.map(Number);
+  } catch (e) { return null; }
 }
 
 self.onmessage = (e) => {

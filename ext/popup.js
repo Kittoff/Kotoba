@@ -73,6 +73,12 @@ async function init() {
     el.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("review.html#reglages") });
   }).catch(() => {});
   $("review").onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("review.html") });
+  $("podcast").onclick = async () => {
+    // si l'onglet ouvert est un épisode Spotify ou Apple Podcasts, on le reprend directement
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const url = /^https:\/\/(open\.spotify\.com\/(intl-[a-z]+\/)?episode\/|podcasts\.apple\.com\/)/.test(tab?.url || "") ? "#" + encodeURIComponent(tab.url) : "";
+    chrome.tabs.create({ url: chrome.runtime.getURL("podcast.html" + url) });
+  };
   $("stats").onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("review.html#stats") });
   setupTranslatorModel();
   $("trTest").onclick = async () => {

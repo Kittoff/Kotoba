@@ -53,10 +53,13 @@
   const send = (msg) => new Promise((res) => {
     try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || {}); }); } catch { res({}); }
   });
+  let onReady;
+  const ready = new Promise((r) => { onReady = r; });
   chrome.storage.local.get(["settings", "words"], (d) => {
     settings = { ...DEFAULTS, ...(d.settings || {}) };
     words = d.words || {};
     applyStyle();
+    onReady();
   });
   chrome.storage.onChanged.addListener((ch) => {
     if (!alive()) return;
@@ -65,11 +68,12 @@
       settings = { ...DEFAULTS, ...(ch.settings.newValue || {}) };
       applyStyle();
       rerender();
+      pageHooks?.rerender();
       if (before.dual !== settings.dual || before.frOnly !== settings.frOnly) updateDual();
       if (before.sidebar !== settings.sidebar) toggleSidebar(settings.sidebar);
       if (before.romaji !== settings.romaji && selOpen) showSelRomaji();
     }
-    if (ch.words) { words = ch.words.newValue || {}; rerender(); }
+    if (ch.words) { words = ch.words.newValue || {}; rerender(); pageHooks?.rerender(); }
   });
   const saveSettings = (patch) => {
     settings = { ...settings, ...patch };
@@ -813,6 +817,20 @@
     if (on) { listKey = ""; renderList(); }
   }
 
+  // ---------- Page de lecture des podcasts (podcast.html) : mêmes mots cliquables, même fenêtre de définition ----------
+  let pageHooks = null;
+  if (location.protocol.endsWith("-extension:"))
+    window.__kotobaReader = {
+      ready,
+      // hooks : { ctx(el) -> { sentence, start, url, title }, pause(), resume(), rerender() }
+      attach(hooks) { pageHooks = hooks; },
+      tokens(lines, prefix) { return tokensHTML(lines, prefix); },
+      over: (e) => onWordOver(e),
+      leave: () => scheduleHide(),
+      click(e) { const t = e.target.closest(".t[data-k]"); if (t) openFromEl(t); },
+      hide: () => hidePopup(),
+    };
+
   // ---------- Fenêtre de définition ----------
   // popCtx : { token, sentence, start, src: "main" | "list" | "web", anchor: () => DOMRect, el? }
   let hideTimer = null, overTimer = null, pausedByUs = false, popCtx = null, popEntries = [], popRank = 0, popAnchorEl = null;
@@ -821,6 +839,7 @@
     const key = el.dataset.k;
     const token = tokenMap.get(key);
     if (!token) return null;
+    if (key.startsWith("p") && pageHooks) return { token, src: "pod", el, ...pageHooks.ctx(el) };
     if (key.startsWith("m:")) return { token, sentence: current.text, start: current.start, src: "main", el };
     if (key.startsWith("c:")) return { token, sentence: coach.text.replace(/\n/g, " "), start: coach.start, src: "main", el };
     if (key.startsWith("s:")) return { token, sentence: selText.replace(/\n/g, " "), start: null, src: "web", offset: key, el };
@@ -852,6 +871,7 @@
   }
   let inWrap = false;
   function resumeIfPausedByUs() {
+    pageHooks?.resume();
     if (pausedByUs && video && video.paused) video.play().catch(() => {});
     pausedByUs = false;
   }
@@ -865,6 +885,7 @@
     popAnchorEl = ctx.el || null;
     popAnchorEl?.classList.add("active");
     if (ctx.src !== "web" && settings.pauseOnHover && video && !video.paused) { video.pause(); pausedByUs = true; }
+    if (ctx.src === "pod" && settings.pauseOnHover) pageHooks.pause();
     popCtx = ctx;
     stat.lookups++;
     const t = ctx.token;
@@ -1003,16 +1024,17 @@
     if (a === "known" || a === "ignored") { await send({ type: "setStatus", lemma: t.base, status: a }); toast(a === "known" ? `« ${t.base} » marqué comme connu` : `« ${t.base} » ignoré`); }
     if (a === "reset") await send({ type: "setStatus", lemma: t.base, status: null });
     if (a === "card") {
-      const fromVideo = ctx.src !== "web" && video;
+      const pod = ctx.src === "pod";
+      const fromVideo = !pod && ctx.src !== "web" && video;
       const card = {
         lemma: t.base,
         text: t.text,
         reading: e0 ? (e0.r.includes(t.baseReading) ? t.baseReading : e0.r[0]) : t.baseReading,
         meaning: e0 ? e0.s.slice(0, 3).map((s) => s[1]).join(" / ") : "",
         sentence,
-        url: fromVideo ? sourceUrl(ctx.start) : location.href,
-        title: document.title,
-        time: fromVideo && ctx.start != null ? Math.floor(ctx.start) : 0,
+        url: pod ? ctx.url : fromVideo ? sourceUrl(ctx.start) : location.href,
+        title: pod ? ctx.title : document.title,
+        time: (pod || fromVideo) && ctx.start != null ? Math.floor(ctx.start) : 0,
         image: fromVideo ? screenshot() : "",
         rank: popRank || 0,
       };

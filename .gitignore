@@ -16,3 +16,5 @@ tools/voicetest/*.npy
 ext/vendor/*.js
 ext/vendor/*.mjs
 ext/vendor/*.wasm
+test/pod/*.mp3
+test/pod/*.m4a
