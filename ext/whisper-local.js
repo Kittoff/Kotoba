@@ -139,8 +139,9 @@
     }
     static explain(e) {
       const m = String((e && e.message) || e);
+      if (/KOTOBA_VENDOR/.test(m)) return "le moteur n'est pas installé dans ce dossier (ext/vendor). Dans le dossier Kotoba, lance « node tools/fetch_vendor.js », puis recharge l'extension.";
       if (/WebGPU/i.test(m)) return m;
-      if (/Failed to fetch|NetworkError|network|load failed|fetch/i.test(m)) return "téléchargement du modèle impossible (Internet ?).";
+      if (/Failed to fetch|NetworkError|network|load failed|fetch/i.test(m)) return "téléchargement du modèle impossible (huggingface.co injoignable ?). Détail : " + m.slice(0, 120);
       if (/404|not found|Could not locate/i.test(m)) return "fichiers du modèle introuvables (nom du modèle ou qualité à vérifier).";
       if (/fp16|f16/i.test(m)) return "ta carte graphique ou son pilote ne gère pas le calcul en 16 bits (mets le pilote à jour, sinon garde Chrome ou l'API).";
       if (/memory|alloc|OOM|buffer/i.test(m)) return "mémoire graphique insuffisante : choisis la qualité « Léger ».";

@@ -12,7 +12,8 @@ const LANGS = { ja: "japanese", en: "english", fr: "french", ko: "korean", zh: "
 
 async function lib() {
   if (T) return T;
-  T = await import("./vendor/transformers.min.js");
+  try { T = await import("./vendor/transformers.min.js"); }
+  catch (e) { throw new Error("KOTOBA_VENDOR " + String((e && e.message) || e)); }
   const env = T.env;
   env.allowLocalModels = false;
   env.useBrowserCache = true;   // modèle gardé dans le cache du navigateur après le premier téléchargement
