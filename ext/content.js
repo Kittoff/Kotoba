@@ -352,7 +352,8 @@
     db.classList.toggle("on", modeIndex() > 0);
     barEl.querySelector('[data-a="list"]').classList.toggle("on", !!settings.sidebar);
     barEl.querySelector('[data-a="furi"]').classList.toggle("on", !!settings.furigana);
-    host.style.display = settings.enabled && !hidden ? "" : "none";
+    // (page Podcasts : ouverte exprès, la fenêtre des mots y reste disponible même si Kotoba est coupé sur les vidéos)
+    host.style.display = (settings.enabled && !hidden) || pageHooks ? "" : "none";
   }
 
   function toast(text) {

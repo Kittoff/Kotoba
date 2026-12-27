@@ -77,6 +77,13 @@ with sync_playwright() as p:
     pg.screenshot(path=HERE + '/pod1.png')
     pg.mouse.move(5, 300); time.sleep(1)
     check(not pg.evaluate("document.getElementById('audio').paused"), '8 la lecture reprend ensuite')
+    # Kotoba désactivé sur les vidéos : la page Podcasts, ouverte exprès, montre quand même la fenêtre des mots
+    sw.evaluate("async()=>{const d=await chrome.storage.local.get('settings'); await chrome.storage.local.set({settings:{...d.settings,enabled:false}})}"); time.sleep(0.8)
+    pg.locator('.ln').nth(7).locator('.t[data-k]').first.hover(); time.sleep(1.2)
+    shown = pg.evaluate("getComputedStyle(document.querySelector('kotoba-overlay')).display !== 'none' && window.__kotobaStatus().pop !== ''")
+    check(shown, '8 bis : interrupteur coupé, la fenêtre du mot s\'affiche quand même')
+    pg.mouse.move(5, 300); time.sleep(1)
+    sw.evaluate("async()=>{const d=await chrome.storage.local.get('settings'); await chrome.storage.local.set({settings:{...d.settings,enabled:true}})}")
     # réouverture : rien n'est redemandé
     before, calls = len(net), len(asr)
     pg.goto(f'chrome-extension://{ext}/podcast.html'); time.sleep(1)
