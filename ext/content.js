@@ -398,6 +398,13 @@
   let domEl = null, domSel = null;
   let sourceName = "";
   let liveOn = false, liveClear = null, liveUttStart = null;
+  let heldSub = null; // transcription arrivée pendant qu'on lisait la phrase à la souris
+  // Pointeur sur la phrase ou fenêtre d'un mot ouverte : la transcription ne doit pas remplacer le texte sous la souris
+  const readingLine = () => !!current.lines && (inWrap || popCtx?.src === "main");
+  function expireLive(ms) {
+    clearTimeout(liveClear);
+    liveClear = setTimeout(() => (readingLine() ? expireLive(1000) : setLine("", null, null, "Transcription automatique")), ms);
+  }
   const current = { text: "", start: null, end: null, lines: null, tr: "" };
 
   function setLine(text, start, end, src, opts = {}) {
@@ -1772,6 +1779,7 @@
       if (!video) return false;
       if (msg.note) { toast(msg.note); return false; } // message d'information : la transcription continue
       liveOn = msg.on;
+      heldSub = null;
       if (liveOn) { hideNative(false); if (!msg.error) toast("Transcription automatique activée 🎙"); resetList(); }
       else { setLine("", null, null, ""); toast("Transcription automatique arrêtée"); }
       if (msg.error) toast(msg.error);
@@ -1786,18 +1794,14 @@
       else if (liveUttStart == null) liveUttStart = Math.max(0, video.currentTime - (msg.final ? 3 : 1.2));
       const startAt = liveUttStart;
       if (msg.final) liveUttStart = null;
-      // Phrase très longue (pas de pause) : on n'affiche que la fin pour suivre la parole
-      let shown = msg.text;
-      const max = msg.final ? 90 : 60;
-      if (shown.length > max) {
-        shown = shown.slice(-max);
-        const sp = shown.search(/[\s、。！？]/);
-        if (sp > 0 && sp < 15) shown = shown.slice(sp + 1);
-        shown = "…" + shown.trim();
+      if (readingLine()) {
+        // phrase finie : gardée dans la liste ; la dernière reçue s'affichera quand la souris s'en ira
+        if (msg.final) addHistory(msg.text, startAt);
+        heldSub = { ...msg, startAt };
+        return false;
       }
-      setLine(shown, startAt, null, msg.final ? (msg.engine === "whisper" ? "Transcription Whisper" : "Transcription automatique") : "Transcription automatique (en cours)", { interim: !msg.final, noHist: shown !== msg.text });
-      if (msg.final && msg.text !== shown) addHistory(msg.text, startAt);
-      liveClear = setTimeout(() => setLine("", null, null, "Transcription automatique"), msg.final ? 5000 : 8000);
+      heldSub = null;
+      showLive(msg, startAt);
       return false;
     }
     if (!video) return false;
@@ -1805,6 +1809,21 @@
     else if (msg.type === "clearSubs") { fileCues = null; setLine("", null, null, ""); resetList(); reply({ ok: true }); }
     return false;
   });
+
+  function showLive(msg, startAt, inHistory) {
+    // Phrase très longue (pas de pause) : on n'affiche que la fin pour suivre la parole
+    let shown = msg.text;
+    const max = msg.final ? 90 : 60;
+    if (shown.length > max) {
+      shown = shown.slice(-max);
+      const sp = shown.search(/[\s、。！？]/);
+      if (sp > 0 && sp < 15) shown = shown.slice(sp + 1);
+      shown = "…" + shown.trim();
+    }
+    setLine(shown, startAt, null, msg.final ? (msg.engine === "whisper" ? "Transcription Whisper" : "Transcription automatique") : "Transcription automatique (en cours)", { interim: !msg.final, noHist: inHistory || shown !== msg.text });
+    if (!inHistory && msg.final && msg.text !== shown) addHistory(msg.text, startAt);
+    expireLive(msg.final ? 5000 : 8000);
+  }
 
   // Lu par la fenêtre de l'extension pour le diagnostic
   window.__kotobaStatus = () => ({
@@ -1866,6 +1885,7 @@
       highlightRow(false);
     }
     libTick();
+    if (heldSub && !readingLine()) { const h = heldSub; heldSub = null; showLive(h, h.startAt, h.final); }
     // temps passé à regarder avec des sous-titres japonais
     if (!video.paused && sourceName) stat.watch += 0.4;
     if (Date.now() - lastFlush > 30000) { lastFlush = Date.now(); flushStats(); }
