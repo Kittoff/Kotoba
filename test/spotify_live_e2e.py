@@ -38,6 +38,9 @@ class Whisper(BaseHTTPRequestHandler):
         self.cors(200); self.send_header('content-type', 'application/json'); self.end_headers()
         self.wfile.write(json.dumps({'text': t, 'segments': [{'start': 0, 'end': 2, 'text': t, 'no_speech_prob': 0, 'avg_logprob': -0.2, 'compression_ratio': 1}]}).encode())
 srv = ThreadingHTTPServer(('127.0.0.1', 8871), Whisper); threading.Thread(target=srv.serve_forever, daemon=True).start()
+BARE = bool(os.environ.get('BARE'))
+if BARE:
+    PAGE = '<html><head><title>Spotify</title></head><body><button data-testid="control-button-playpause" aria-label="Pause">x</button><audio id="a" src="/voice.wav" loop autoplay></audio></body></html>'
 ko = [0]; n = [0]
 def check(c, label, extra=''):
     n[0] += 1; ko[0] += 0 if c else 1
@@ -65,6 +68,9 @@ with sync_playwright() as p:
     check('#direct=' in pg.url, '1 le bouton lance l\'écoute et ouvre la page Podcasts', pg.url)
     pop.close()
     check(wait(pg, "()=>document.querySelectorAll('.ln').length>=2", 60), '2 les phrases arrivent au fil de l\'écoute', (len(calls), pg.inner_text('#msg'), pg.inner_text('#spState'), errs))
+    if BARE:
+        print('    état affiché :', pg.inner_text('#spState'))
+        ctx.close(); print('%d échec(s)' % ko[0] if ko[0] else 'tout est bon'); raise SystemExit
     check('週末の過ごし方' in pg.inner_text('#ep'), '3 titre de l\'épisode lu sur le lecteur', pg.inner_text('main')[:200])
     key = "async()=>(await chrome.storage.local.get('ep|sp|EPTEST'))['ep|sp|EPTEST']"
     ep = sw.evaluate(key); pos = spot.evaluate('window.position')

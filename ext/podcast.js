@@ -422,7 +422,8 @@
 
   // position du lecteur à un instant donné (le lecteur ne l'affiche qu'à la seconde)
   function spPos(wall = Date.now()) {
-    if (!sp || !sp.samples.length) return 0;
+    if (!sp) return 0;
+    if (!sp.samples.length) return (wall - sp.t0) / 1000;
     let s = sp.samples[0];
     for (const x of sp.samples) if (x.wall <= wall) s = x;
     return Math.max(0, s.pos + (s.playing ? Math.min(1.5, (wall - s.wall) / 1000) : 0));
@@ -440,7 +441,14 @@
     if (ep?.id === id) return;
     const saved = (await chrome.storage.local.get("ep|" + id))["ep|" + id];
     if (ep?.id === id) return;
+    const orphan = ep?.unknown ? ep : null;
     ep = saved || { id, direct: true, title: info.title, show: info.show, cover: info.cover, link: info.episode ? "https://open.spotify.com/episode/" + info.episode : "", lines: [], upTo: 0, done: false, added: Date.now() };
+    if (orphan && !saved) {
+      ep.lines = orphan.lines;
+      const { podIndex } = await chrome.storage.local.get("podIndex");
+      await chrome.storage.local.set({ podIndex: (podIndex || []).filter((x) => x !== orphan.id) });
+      await chrome.storage.local.remove("ep|" + orphan.id);
+    }
     analyses = []; now = -1; $("lines").innerHTML = "";
     showHeader();
     addLines(0).then(() => highlight(true));
@@ -478,6 +486,7 @@
       if (++me.n % 4 === 1) {
         const st = await send({ type: "liveStatus" });
         me.listening = !!(st && st.on && st.tabId === me.tabId);
+        me.st = st || {};
       }
       spStatus();
     } catch {
@@ -486,10 +495,16 @@
   }
   function spStatus() {
     $("spStop").hidden = !sp?.listening;
-    $("spState").textContent = !sp ? ""
-      : sp.noPos ? "Kotoba n'arrive pas à lire la position du lecteur Spotify."
-      : sp.listening ? (sp.ad ? "Publicité : pas de transcription." : sp.playing ? "● À l'écoute : le texte arrive quelques secondes après le son." : "En pause.")
-      : "Kotoba n'écoute pas. Pour écrire la suite : onglet Spotify → icône Kotoba → « Transcrire Spotify en direct ».";
+    if (!sp) return void ($("spState").textContent = "");
+    if (!sp.listening) return void ($("spState").textContent = "Kotoba n'écoute pas. Pour écrire la suite : onglet Spotify → icône Kotoba → « Transcrire Spotify en direct ».");
+    const st = sp.st || {}, w = st.whisper;
+    const engine = st.engine === "local" ? "Whisper local" : st.engine === "whisper" ? "Whisper API" : "reconnaissance de Chrome";
+    const parts = [sp.ad ? "Publicité : pas de transcription." : sp.playing ? "● À l'écoute : le texte arrive quelques secondes après le son." : "En pause."];
+    parts.push(`Moteur : ${engine}${w?.loading ? " (modèle en cours de chargement)" : ""}. Phrases reçues : ${sp.heard}.`);
+    if (w?.lastError) parts.push("Erreur Whisper : " + w.lastError);
+    if (sp.noPos) parts.push("Position du lecteur illisible : les minutages comptent depuis le début de l'écoute.");
+    if (!sp.heard && Date.now() - sp.t0 > 25000) parts.push("Rien reçu pour l'instant : envoie-moi une capture de cette ligne.");
+    $("spState").textContent = parts.join(" ");
   }
 
   async function openDirect(saved, tabId) {
@@ -499,7 +514,7 @@
     if (tabId == null) tabId = (await chrome.tabs.query({ url: "https://open.spotify.com/*" }))[0]?.id;
     else if (!saved) say("Lance l'épisode sur Spotify : le texte s'écrit ici au fil de l'écoute, et reste enregistré (le son, lui, n'est pas gardé).");
     if (tabId == null) { $("spStop").hidden = true; $("spState").textContent = "Ouvre l'épisode sur open.spotify.com pour que le texte suive la lecture."; return; }
-    sp = { tabId, fixed: !!saved, samples: [], playing: false, listening: false, n: 0 };
+    sp = { tabId, fixed: !!saved, samples: [], playing: false, listening: false, n: 0, t0: Date.now(), heard: 0 };
     sp.timer = setInterval(spTick, 500);
     spTick();
   }
@@ -511,9 +526,16 @@
     const said = msg.ago != null ? t - msg.ago * 1000 : sp.utterance || t - 3000;
     sp.utterance = null;
     $("interim").textContent = "";
-    if (!ep || !ep.direct || sp.ad || sp.noPos || !P.JP.test(msg.text)) return;
+    sp.heard++;
+    if (sp.ad || !P.JP.test(msg.text)) return;
+    // ne jamais perdre le texte : sans titre lisible sur le lecteur, il va dans une fiche à part
+    if (!ep) {
+      const day = new Date();
+      ep = { id: "sp|inconnu|" + day.getTime(), unknown: true, direct: true, title: "Écoute Spotify du " + day.toLocaleDateString("fr-FR"), show: "Titre illisible sur le lecteur", cover: "", link: "", lines: [], upTo: 0, done: false, added: day.getTime() };
+      showHeader();
+    }
     // fiche relue : on ne complète que si Spotify joue bien cet épisode
-    if (sp.current !== ep.id) return;
+    if (sp.current && sp.current !== ep.id) return;
     const start = Math.round(spPos(said) * 10) / 10;
     // passage réécouté : la phrase est déjà là
     if (ep.lines.some((l) => start >= l.start - 1.5 && start < l.end - 0.5)) return;
