@@ -63,6 +63,13 @@ with sync_playwright() as p:
     pop.add_init_script("if(location.protocol==='chrome-extension:'&&location.pathname==='/popup.html'){const q=chrome.tabs.query.bind(chrome.tabs);chrome.tabs.query=(o)=>o&&o.active?q({url:'https://open.spotify.com/*'}):q(o)}")
     pop.on('pageerror', lambda e: errs.append(str(e)))
     pop.goto(f'chrome-extension://{ID}/popup.html'); time.sleep(1)
+    if os.environ.get('LOCAL'):   # moteur choisi : Whisper local, jamais téléchargé
+        sw.evaluate("()=>chrome.storage.local.set({settings:{transcribeEngine:'local'}})"); pop.reload(); time.sleep(1)
+        with ctx.expect_page(timeout=20000) as new: pop.click('#spLive')
+        pg = new.value; pg.on('pageerror', lambda e: errs.append(str(e))); pg.wait_for_load_state(); pop.close(); time.sleep(4)
+        check('reconnaissance de Chrome utilisée' in pg.inner_text('#msg') and 'Moteur : reconnaissance de Chrome' in pg.inner_text('#spState'), 'Whisper local absent : la page s\'ouvre avec la reconnaissance de Chrome', (pg.inner_text('#msg'), pg.inner_text('#spState')))
+        check(not errs, 'aucune erreur de page', errs)
+        ctx.close(); print('%d échec(s)' % ko[0] if ko[0] else 'tout est bon'); raise SystemExit
     with ctx.expect_page(timeout=20000) as new: pop.click('#spLive')
     pg = new.value; pg.on('pageerror', lambda e: errs.append(str(e))); pg.wait_for_load_state()
     check('#direct=' in pg.url, '1 le bouton lance l\'écoute et ouvre la page Podcasts', pg.url)
@@ -82,6 +89,8 @@ with sync_playwright() as p:
     pg.screenshot(path=HERE + '/spot1.png')
     pg.mouse.move(980, 400); time.sleep(1.5)
     check(not spot.evaluate("document.getElementById('a').paused"), '7 Spotify reprend ensuite')
+    pg.goto(f'chrome-extension://{ID}/podcast.html'); time.sleep(4)
+    check('À l\'écoute' in pg.inner_text('#spState') or 'En pause' in pg.inner_text('#spState'), 'page ouverte normalement pendant l\'écoute : elle s\'y raccroche', pg.inner_text('main')[:300])
     pg.click('#spStop'); time.sleep(1.5)
     count = len(sw.evaluate(key)['lines']); c = len(calls); time.sleep(6)
     check(len(calls) == c and 'n\'écoute pas' in pg.inner_text('#spState'), '8 « Arrêter l\'écoute » arrête la transcription', (c, len(calls), pg.inner_text('#spState')))

@@ -95,7 +95,7 @@ async function init() {
     $("src").innerHTML = r && r.ok ? `Fichier chargé : <b>${kEsc(f.name)}</b>` : "Aucune vidéo trouvée dans cet onglet, ou fichier illisible.";
   };
   $("clear").onclick = async () => { await toTab({ type: "clearSubs" }); refresh(); };
-  $("live").onclick = toggleLive;
+  $("live").onclick = () => toggleLive();
   setupSpotify();
   if (!chrome.tabCapture) {
     // Firefox : pas de capture du son d'un onglet, et la fenêtre se ferme quand on choisit un fichier
@@ -184,11 +184,12 @@ async function drawLive() {
   else if (st && st.on) $("liveMsg").textContent = "Transcription en cours dans un autre onglet (elle sera déplacée ici).";
 }
 
-async function toggleLive() {
+// fallback : si le moteur choisi n'est pas prêt, on démarre avec la reconnaissance de Chrome au lieu de ne rien faire
+async function toggleLive(fallback) {
   const t = await tab();
   const msg = $("liveMsg");
   if (!t) return false;
-  let started = false;
+  let started = false, note = "";
   const st = await chrome.runtime.sendMessage({ type: "liveStatus" }).catch(() => ({}));
   if (st && st.on && st.tabId === t.id) {
     await chrome.runtime.sendMessage({ type: "liveStop" });
@@ -196,10 +197,14 @@ async function toggleLive() {
     msg.textContent = "Démarrage…";
     try {
       const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: t.id });
-      const engine = ["whisper", "local"].includes(S.transcribeEngine) ? S.transcribeEngine : "chrome";
+      let engine = ["whisper", "local"].includes(S.transcribeEngine) ? S.transcribeEngine : "chrome";
       const W = await kGetWhisper();
       const L = await kGetLocal();
       const goSettings = () => { $("goSet").onclick = (e) => { e.preventDefault(); chrome.tabs.create({ url: chrome.runtime.getURL("review.html#reglages") }); }; };
+      if (fallback === true) {
+        if (engine === "local" && L.ready !== L.model + "|" + L.quality) { engine = "chrome"; note = "Whisper local n'est pas installé : reconnaissance de Chrome utilisée (moins précise)."; }
+        if (engine === "whisper" && !W.key) { engine = "chrome"; note = "Pas de clé API : reconnaissance de Chrome utilisée (moins précise)."; }
+      }
       if (engine === "whisper" && !W.key) {
         msg.innerHTML = `Whisper API a besoin d'une clé OpenAI : <a href="#" id="goSet">ouvrir les Réglages</a>.`;
         goSettings();
@@ -220,7 +225,7 @@ async function toggleLive() {
   }
   await drawLive();
   setTimeout(refresh, 600);
-  return started;
+  return started && { note };
 }
 
 // Spotify : la transcription écoute l'onglet, et le texte s'affiche dans la page Podcasts
@@ -230,9 +235,15 @@ async function setupSpotify() {
   if (!/^https:\/\/open\.spotify\.com\//.test(t?.url || "")) return;
   $("spRow").style.display = "";
   $("spLive").onclick = async () => {
+    $("spLive").disabled = true;
+    $("spMsg").textContent = "Démarrage…";
     const st = await chrome.runtime.sendMessage({ type: "liveStatus" }).catch(() => ({}));
-    if (!(st && st.on && st.tabId === t.id) && !(await toggleLive())) return;
-    chrome.tabs.create({ url: chrome.runtime.getURL("podcast.html#direct=" + t.id) });
+    let run = st && st.on && st.tabId === t.id ? { note: "" } : await toggleLive(true);
+    $("spLive").disabled = false;
+    // l'échec s'affiche juste sous le bouton, pas plus haut dans le menu
+    if (!run) return void ($("spMsg").textContent = $("liveMsg").textContent || "La transcription n'a pas démarré.");
+    $("spMsg").textContent = "";
+    chrome.tabs.create({ url: chrome.runtime.getURL("podcast.html#direct=" + t.id + (run.note ? "&note=" + encodeURIComponent(run.note) : "")) });
   };
 }
 

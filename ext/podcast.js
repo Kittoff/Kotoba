@@ -464,8 +464,16 @@
     if (!me || me.busy) return;
     me.busy = true;
     try {
-      const info = await inTab(readPlayer);
-      if (sp !== me || !info) return;
+      // l'état de l'écoute s'affiche même si le lecteur est illisible
+      if (++me.n % 4 === 1) {
+        const st = await send({ type: "liveStatus" });
+        me.listening = !!(st && st.on && st.tabId === me.tabId);
+        me.st = st || {};
+      }
+      let info = null;
+      try { info = await inTab(readPlayer); me.tabError = ""; } catch (e) { me.tabError = String(e.message || e); }
+      if (sp !== me) return;
+      if (!info) { me.noPos = true; spStatus(); return; }
       const t = Date.now();
       if (info.pos == null) me.noPos = true;
       else {
@@ -483,25 +491,21 @@
       if (info.title && !me.ad && !me.fixed) await spEpisode(info);
       if (me.fixed && me.current !== ep?.id) me.playing = false; // fiche relue : Spotify joue autre chose
       if (me.playing) highlight();
-      if (++me.n % 4 === 1) {
-        const st = await send({ type: "liveStatus" });
-        me.listening = !!(st && st.on && st.tabId === me.tabId);
-        me.st = st || {};
-      }
       spStatus();
-    } catch {
-      if (sp === me) { me.listening = false; $("spState").textContent = "L'onglet Spotify n'est plus là."; }
+    } catch (e) {
+      if (sp === me) $("spState").textContent = "Erreur : " + String(e.message || e);
     } finally { me.busy = false; }
   }
   function spStatus() {
     $("spStop").hidden = !sp?.listening;
     if (!sp) return void ($("spState").textContent = "");
-    if (!sp.listening) return void ($("spState").textContent = "Kotoba n'écoute pas. Pour écrire la suite : onglet Spotify → icône Kotoba → « Transcrire Spotify en direct ».");
+    if (!sp.listening) return void ($("spState").textContent = (sp.tabError ? "Onglet Spotify inaccessible : " + sp.tabError + " " : "") + "Kotoba n'écoute pas. Pour écrire la suite : onglet Spotify → icône Kotoba → « Transcrire Spotify en direct ».");
     const st = sp.st || {}, w = st.whisper;
     const engine = st.engine === "local" ? "Whisper local" : st.engine === "whisper" ? "Whisper API" : "reconnaissance de Chrome";
     const parts = [sp.ad ? "Publicité : pas de transcription." : sp.playing ? "● À l'écoute : le texte arrive quelques secondes après le son." : "En pause."];
     parts.push(`Moteur : ${engine}${w?.loading ? " (modèle en cours de chargement)" : ""}. Phrases reçues : ${sp.heard}.`);
     if (w?.lastError) parts.push("Erreur Whisper : " + w.lastError);
+    if (sp.tabError) parts.push("Onglet Spotify inaccessible : " + sp.tabError);
     if (sp.noPos) parts.push("Position du lecteur illisible : les minutages comptent depuis le début de l'écoute.");
     if (!sp.heard && Date.now() - sp.t0 > 25000) parts.push("Rien reçu pour l'instant : envoie-moi une capture de cette ligne.");
     $("spState").textContent = parts.join(" ");
@@ -575,8 +579,16 @@
   $("spStop").onclick = async () => { await send({ type: "liveStop" }); if (sp) sp.listening = false; spStatus(); };
 
   R.ready.then(async () => {
-    const direct = location.hash.match(/^#direct=(\d+)/);
-    if (direct) return openDirect(null, +direct[1]);
+    document.querySelector("h1").insertAdjacentHTML("beforeend", ` <small class="muted">v${chrome.runtime.getManifest().version}</small>`);
+    const direct = location.hash.match(/^#direct=(\d+)(?:&note=(.*))?/);
+    if (direct) {
+      await openDirect(null, +direct[1]);
+      if (direct[2]) say(decodeURIComponent(direct[2]));
+      return;
+    }
+    // page ouverte autrement pendant que Kotoba écoute Spotify : on s'y raccroche
+    const st = await send({ type: "liveStatus" });
+    if (st && st.on && /^https:\/\/open\.spotify\.com\//.test((await chrome.tabs.get(st.tabId).catch(() => null))?.url || "")) return openDirect(null, st.tabId);
     const link = decodeURIComponent(location.hash.slice(1));
     if (link) { $("link").value = link; open(link); }
     else { say("Colle le lien d'un épisode de podcast : Kotoba retrouve le son dans le flux public du podcast, le transcrit, et le texte suit la lecture."); history(); }
