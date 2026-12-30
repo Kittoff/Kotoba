@@ -13,6 +13,7 @@
   let gen = 0;            // chaque ouverture annule la précédente
   let now = -1, userScroll = false, paused = false;
   let host = null;        // Whisper local
+  let sp = null;          // mode en direct : { tabId, listening, samples, ... } (le son vient du lecteur web Spotify)
 
   const say = (text, err) => { $("msg").textContent = text || ""; $("msg").className = err ? "err" : "muted"; };
 
@@ -48,7 +49,7 @@
       const hit = P.matchEpisode(feed.items, info);
       if (hit) return Object.assign(fromItem(hit.item, s.feed, feed, link.url), { cover: info.cover || hit.item.cover });
     }
-    throw new UserError(`« ${info.title} » est introuvable dans les flux publics : c'est sans doute une exclusivité Spotify. Kotoba n'extrait pas le son de Spotify ; si tu as le fichier audio, ouvre-le avec « 📁 Fichier audio ».`);
+    throw new UserError(`« ${info.title} » est introuvable dans les flux publics : c'est sans doute une exclusivité Spotify. Lance-le sur open.spotify.com dans Chrome, puis icône Kotoba → « 🎧 Transcrire Spotify en direct ». Si tu as le fichier audio, tu peux aussi l'ouvrir avec « 📁 Fichier audio ».`);
   }
 
   async function resolve(text) {
@@ -141,7 +142,7 @@
   }
   function highlight(force) {
     if (!ep) return;
-    const i = P.lineAt(ep.lines, audio.currentTime);
+    const i = P.lineAt(ep.lines, ep.direct ? spPos() : audio.currentTime);
     if (i === now && !force) return;
     $("lines").children[now]?.classList.remove("now");
     now = i;
@@ -235,9 +236,11 @@
     if (job) job.stop = true;
     job = null; ep = null; blob = null; analyses = []; now = -1; userScroll = false;
     R.hide();
+    spClose();
     audio.pause(); if (audio.src) URL.revokeObjectURL(audio.src); audio.removeAttribute("src");
     $("lines").innerHTML = ""; $("list").innerHTML = "";
-    for (const id of ["ep", "status", "player", "follow"]) $(id).hidden = true;
+    for (const id of ["ep", "status", "player", "follow", "direct"]) $(id).hidden = true;
+    $("interim").textContent = "";
     say("");
     return gen;
   }
@@ -284,7 +287,7 @@
       // épisode déjà ouvert avec ce lien : tout est sur l'ordinateur
       const link = P.parseLink(text);
       const known = (await saved()).find((e) => e.link === link?.url && e.lines.length);
-      if (known) return await show(known, my, null, link.t);
+      if (known) return await (known.direct ? openDirect(known) : show(known, my, null, link.t));
       const r = await resolve(text);
       if (my !== gen) return;
       if (r.episode) return await show(r.episode, my, null, r.t);
@@ -317,7 +320,8 @@
   }
   async function history() {
     for (const e of await saved())
-      item(e.title, `${e.show} · ${e.done ? "texte complet" : "transcrit jusqu'à " + P.fmtTime(e.upTo)}`, () => {
+      item(e.title, `${e.show} · ${e.direct ? `Spotify en direct, ${e.lines.length} phrases` : e.done ? "texte complet" : "transcrit jusqu'à " + P.fmtTime(e.upTo)}`, () => {
+        if (e.direct) return openDirect(e);
         const my = reset();
         show(e, my).catch((x) => fail(x, my));
       }, async () => {
@@ -331,8 +335,14 @@
   // ---------- Commandes ----------
   R.attach({
     ctx: (el) => { const l = ep.lines[+el.closest(".ln").dataset.i]; return { sentence: l.text, start: l.start, url: ep.link || location.href, title: ep.title }; },
-    pause: () => { if (!audio.paused) { audio.pause(); paused = true; } },
-    resume: () => { if (paused) audio.play().catch(() => {}); paused = false; },
+    pause: () => {
+      if (ep?.direct) { if (sp?.playing) { paused = true; spClick("playpause"); } }
+      else if (!audio.paused) { audio.pause(); paused = true; }
+    },
+    resume: () => {
+      if (paused) ep?.direct ? spClick("playpause") : audio.play().catch(() => {});
+      paused = false;
+    },
     rerender,
   });
   $("lines").addEventListener("mouseover", R.over);
@@ -350,7 +360,7 @@
       box.textContent = r.text || "Traduction indisponible.";
       return;
     }
-    if (e.target.closest(".tm, .tx") && !String(getSelection())) playFrom(i);
+    if (!ep.direct && e.target.closest(".tm, .tx") && !String(getSelection())) playFrom(i);
   });
   $("open").onclick = () => $("link").value.trim() && open($("link").value);
   $("link").addEventListener("keydown", (e) => { if (e.key === "Enter") $("open").click(); });
@@ -364,7 +374,7 @@
   $("next").onclick = () => ep && playFrom(now + 1);
   $("rate").onchange = () => (audio.playbackRate = +$("rate").value);
   $("follow").onclick = () => { userScroll = false; $("follow").hidden = true; highlight(true); };
-  const scrolled = () => { if (ep && !audio.paused) { userScroll = true; $("follow").hidden = false; } };
+  const scrolled = () => { if (ep && (ep.direct ? sp?.playing : !audio.paused)) { userScroll = true; $("follow").hidden = false; } };
   addEventListener("wheel", scrolled, { passive: true });
   addEventListener("touchmove", scrolled, { passive: true });
   audio.addEventListener("timeupdate", () => highlight());
@@ -372,13 +382,179 @@
   setInterval(() => { if (!audio.paused) highlight(); }, 100);
   addEventListener("keydown", (e) => {
     if (!ep || e.target.closest("input, select, audio, button") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (ep.direct) {
+      const d = { " ": "playpause", ArrowLeft: "seek-back-15", ArrowRight: "seek-forward-15" }[e.key];
+      if (d && sp) { e.preventDefault(); spClick(d); }
+      return;
+    }
     const act = { " ": () => (audio.paused ? audio.play() : audio.pause()), ArrowLeft: () => $("back").click(), ArrowRight: () => $("fwd").click(), ArrowUp: () => $("prev").click(), ArrowDown: () => $("next").click() }[e.key];
     if (act) { e.preventDefault(); act(); }
   });
   chrome.storage.onChanged.addListener((ch) => { if (ch.whisper || ch.whisperLocal) fillEngines(); });
   addEventListener("beforeunload", () => host?.terminate());
 
+  // ---------- Mode en direct : le son vient du lecteur web Spotify ----------
+  // La transcription (lancée depuis l'icône Kotoba) écoute l'onglet ; ici on lit la position du lecteur
+  // pour dater chaque phrase. Seul le texte est gardé. À la réécoute, le texte est déjà là et suit la lecture.
+
+  // exécuté dans la page de Spotify : ce que joue le lecteur et où il en est
+  function readPlayer() {
+    const q = (s) => document.querySelector(s);
+    const secs = (s) => /\d:\d\d/.test(s || "") ? s.replace(/[^\d:]/g, "").split(":").reduce((a, x) => a * 60 + +x, 0) : null;
+    const md = navigator.mediaSession && navigator.mediaSession.metadata;
+    const a = q('[data-testid="now-playing-widget"] a[href*="/episode/"], a[data-testid="context-item-link"][href*="/episode/"]');
+    const btn = q('[data-testid="control-button-playpause"]');
+    const state = navigator.mediaSession && navigator.mediaSession.playbackState;
+    return {
+      pos: secs(q('[data-testid="playback-position"]')?.textContent),
+      episode: a ? (a.getAttribute("href").match(/\/episode\/(\w+)/) || [])[1] || "" : "",
+      title: (md && md.title) || q('[data-testid="context-item-info-title"]')?.textContent || "",
+      show: (md && (md.artist || md.album)) || q('[data-testid="context-item-info-artist"]')?.textContent || "",
+      cover: (md && md.artwork && md.artwork.length && md.artwork[md.artwork.length - 1].src) || "",
+      playing: state === "playing" ? true : state === "paused" ? false : /pause/i.test(btn?.getAttribute("aria-label") || ""),
+    };
+  }
+  async function inTab(func, args) {
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: sp.tabId }, world: "MAIN", func, args: args || [] });
+    return r && r.result;
+  }
+  const spClick = (name) => sp && inTab((n) => document.querySelector(`[data-testid="control-button-${n}"]`)?.click(), [name]).catch(() => {});
+
+  // position du lecteur à un instant donné (le lecteur ne l'affiche qu'à la seconde)
+  function spPos(wall = Date.now()) {
+    if (!sp || !sp.samples.length) return 0;
+    let s = sp.samples[0];
+    for (const x of sp.samples) if (x.wall <= wall) s = x;
+    return Math.max(0, s.pos + (s.playing ? Math.min(1.5, (wall - s.wall) / 1000) : 0));
+  }
+
+  function spClose() {
+    if (!sp) return;
+    clearInterval(sp.timer);
+    sp = null;
+  }
+
+  // ouvre la fiche (nouvelle ou déjà enregistrée) de ce que joue Spotify
+  async function spEpisode(info) {
+    const id = "sp|" + (info.episode || info.title + "|" + info.show);
+    if (ep?.id === id) return;
+    const saved = (await chrome.storage.local.get("ep|" + id))["ep|" + id];
+    if (ep?.id === id) return;
+    ep = saved || { id, direct: true, title: info.title, show: info.show, cover: info.cover, link: info.episode ? "https://open.spotify.com/episode/" + info.episode : "", lines: [], upTo: 0, done: false, added: Date.now() };
+    analyses = []; now = -1; $("lines").innerHTML = "";
+    showHeader();
+    addLines(0).then(() => highlight(true));
+  }
+  function showHeader() {
+    document.title = ep.title + " – Kotoba";
+    $("ep").innerHTML = `${ep.cover ? `<img src="${esc(ep.cover)}" alt="">` : ""}<div><b>${esc(ep.title)}</b><span class="muted">${esc(ep.show)}</span></div>`;
+    $("ep").hidden = false;
+  }
+
+  async function spTick() {
+    const me = sp;
+    if (!me || me.busy) return;
+    me.busy = true;
+    try {
+      const info = await inTab(readPlayer);
+      if (sp !== me || !info) return;
+      const t = Date.now();
+      if (info.pos == null) me.noPos = true;
+      else {
+        me.noPos = false;
+        const last = me.samples[me.samples.length - 1];
+        if (!last || last.raw !== info.pos || last.playing !== info.playing) {
+          me.samples.push({ wall: t, raw: info.pos, pos: info.pos, playing: info.playing });
+          if (me.samples.length > 240) me.samples.shift();
+        }
+      }
+      me.playing = info.playing;
+      // les publicités ne sont pas transcrites
+      me.ad = /^(advertisement|publicité|spotify)$/i.test(info.title.trim());
+      me.current = info.title ? "sp|" + (info.episode || info.title + "|" + info.show) : "";
+      if (info.title && !me.ad && !me.fixed) await spEpisode(info);
+      if (me.fixed && me.current !== ep?.id) me.playing = false; // fiche relue : Spotify joue autre chose
+      if (me.playing) highlight();
+      if (++me.n % 4 === 1) {
+        const st = await send({ type: "liveStatus" });
+        me.listening = !!(st && st.on && st.tabId === me.tabId);
+      }
+      spStatus();
+    } catch {
+      if (sp === me) { me.listening = false; $("spState").textContent = "L'onglet Spotify n'est plus là."; }
+    } finally { me.busy = false; }
+  }
+  function spStatus() {
+    $("spStop").hidden = !sp?.listening;
+    $("spState").textContent = !sp ? ""
+      : sp.noPos ? "Kotoba n'arrive pas à lire la position du lecteur Spotify."
+      : sp.listening ? (sp.ad ? "Publicité : pas de transcription." : sp.playing ? "● À l'écoute : le texte arrive quelques secondes après le son." : "En pause.")
+      : "Kotoba n'écoute pas. Pour écrire la suite : onglet Spotify → icône Kotoba → « Transcrire Spotify en direct ».";
+  }
+
+  async function openDirect(saved, tabId) {
+    reset();
+    $("direct").hidden = false;
+    if (saved) { ep = saved; showHeader(); addLines(0); }
+    if (tabId == null) tabId = (await chrome.tabs.query({ url: "https://open.spotify.com/*" }))[0]?.id;
+    else if (!saved) say("Lance l'épisode sur Spotify : le texte s'écrit ici au fil de l'écoute, et reste enregistré (le son, lui, n'est pas gardé).");
+    if (tabId == null) { $("spStop").hidden = true; $("spState").textContent = "Ouvre l'épisode sur open.spotify.com pour que le texte suive la lecture."; return; }
+    sp = { tabId, fixed: !!saved, samples: [], playing: false, listening: false, n: 0 };
+    sp.timer = setInterval(spTick, 500);
+    spTick();
+  }
+
+  // une phrase reconnue : on la date avec la position qu'avait le lecteur quand elle a été dite
+  function spLine(msg) {
+    const t = Date.now();
+    if (!msg.final) { sp.utterance = sp.utterance || t - 1000; $("interim").textContent = msg.text.slice(-80); return; }
+    const said = msg.ago != null ? t - msg.ago * 1000 : sp.utterance || t - 3000;
+    sp.utterance = null;
+    $("interim").textContent = "";
+    if (!ep || !ep.direct || sp.ad || sp.noPos || !P.JP.test(msg.text)) return;
+    // fiche relue : on ne complète que si Spotify joue bien cet épisode
+    if (sp.current !== ep.id) return;
+    const start = Math.round(spPos(said) * 10) / 10;
+    // passage réécouté : la phrase est déjà là
+    if (ep.lines.some((l) => start >= l.start - 1.5 && start < l.end - 0.5)) return;
+    const line = { start, end: start + Math.max(2, msg.text.length * 0.18), text: msg.text.trim() };
+    let i = ep.lines.findIndex((l) => l.start > start);
+    if (i < 0) i = ep.lines.length;
+    ep.lines.splice(i, 0, line);
+    analyses.splice(i, 0, undefined);
+    ep.upTo = Math.max(ep.upTo || 0, line.end);
+    say("");
+    insertLine(i);
+    save();
+  }
+  async function insertLine(i) {
+    const box = $("lines"), d = document.createElement("div"), mine = ep, line = ep.lines[i];
+    d.className = "ln";
+    box.insertBefore(d, box.children[i] || null);
+    // phrase ajoutée au milieu (retour en arrière) : les suivantes changent de numéro
+    const redraw = () => [...box.children].forEach((x, k) => { if (k >= i) { x.dataset.i = k; x.innerHTML = lineHTML(k); } });
+    redraw();
+    now = -1;
+    for (const x of box.querySelectorAll(".now")) x.classList.remove("now");
+    highlight(true);
+    const r = await send({ type: "analyzeMany", texts: [line.text] });
+    const k = mine === ep ? ep.lines.indexOf(line) : -1;
+    if (k < 0 || !r.items) return;
+    analyses[k] = r.items[0];
+    box.children[k].innerHTML = lineHTML(k);
+  }
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (!sp || msg.tabId !== sp.tabId) return;
+    if (msg.type === "liveText") spLine(msg);
+    else if (msg.type === "liveState" && (msg.error || msg.note)) say(msg.error || msg.note, !!msg.error);
+  });
+  $("spPlay").onclick = () => spClick("playpause");
+  $("spBack").onclick = () => spClick("seek-back-15");
+  $("spStop").onclick = async () => { await send({ type: "liveStop" }); if (sp) sp.listening = false; spStatus(); };
+
   R.ready.then(async () => {
+    const direct = location.hash.match(/^#direct=(\d+)/);
+    if (direct) return openDirect(null, +direct[1]);
     const link = decodeURIComponent(location.hash.slice(1));
     if (link) { $("link").value = link; open(link); }
     else { say("Colle le lien d'un épisode de podcast : Kotoba retrouve le son dans le flux public du podcast, le transcrit, et le texte suit la lecture."); history(); }

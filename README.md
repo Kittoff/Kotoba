@@ -61,7 +61,7 @@ Chaque composant garde sa propre licence ; vérifie-la avant toute redistributio
 
 Icône Kotoba → **🎧 Podcasts**, colle le lien d'un épisode. Kotoba retrouve le même épisode dans le flux public du podcast (celui des applications de podcasts), le télécharge, le transcrit avec Whisper (local ou ta clé API) et surligne la phrase en cours. Les mots sont cliquables comme sur les vidéos.
 
-- Les exclusivités Spotify n'ont pas de flux public : le son de Spotify n'est pas extrait. Un fichier audio que tu possèdes peut être ouvert directement.
+- Les exclusivités Spotify n'ont pas de flux public. Pour elles, **mode en direct** : lance l'épisode sur open.spotify.com, puis icône Kotoba → **🎧 Transcrire Spotify en direct**. Le texte arrive quelques secondes après le son et reste enregistré (le son n'est pas gardé) ; à la réécoute, il suit la lecture. Le bouton ⏯ et le survol des mots pilotent le lecteur Spotify.
 - Les chansons ne sont pas prises en charge.
 - Les épisodes transcrits restent sur l'ordinateur (pas de synchronisation entre PC pour l'instant).
 - Test de bout en bout : `python test/pod/make_episode.py` puis `python test/podcast_e2e.py` (faux Spotify et faux Whisper).

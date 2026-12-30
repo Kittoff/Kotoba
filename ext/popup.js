@@ -96,6 +96,7 @@ async function init() {
   };
   $("clear").onclick = async () => { await toTab({ type: "clearSubs" }); refresh(); };
   $("live").onclick = toggleLive;
+  setupSpotify();
   if (!chrome.tabCapture) {
     // Firefox : pas de capture du son d'un onglet, et la fenêtre se ferme quand on choisit un fichier
     $("live").disabled = true;
@@ -186,7 +187,8 @@ async function drawLive() {
 async function toggleLive() {
   const t = await tab();
   const msg = $("liveMsg");
-  if (!t) return;
+  if (!t) return false;
+  let started = false;
   const st = await chrome.runtime.sendMessage({ type: "liveStatus" }).catch(() => ({}));
   if (st && st.on && st.tabId === t.id) {
     await chrome.runtime.sendMessage({ type: "liveStop" });
@@ -210,6 +212,7 @@ async function toggleLive() {
       }
       const opts = { voiceLevel: S.voiceLevel || "doux", engine, whisper: engine === "whisper" ? { key: W.key, url: W.url, model: W.model, preview: W.preview } : null, local: engine === "local" ? { model: L.model, quality: L.quality, preview: L.preview } : null };
       const r = await chrome.runtime.sendMessage({ type: "liveStart", streamId, tabId: t.id, lang: "ja-JP", opts });
+      started = !(r && r.error);
       msg.textContent = r && r.error ? "Impossible de démarrer : " + r.error : (S.voiceLevel || "doux") !== "off" && r && r.iso === false ? "Isolation des voix indisponible : transcription sans filtre anti-bruit." : "";
     } catch (e) {
       msg.textContent = "Impossible de capturer le son de cet onglet : " + (e.message || e);
@@ -217,6 +220,20 @@ async function toggleLive() {
   }
   await drawLive();
   setTimeout(refresh, 600);
+  return started;
+}
+
+// Spotify : la transcription écoute l'onglet, et le texte s'affiche dans la page Podcasts
+async function setupSpotify() {
+  if (!chrome.tabCapture) return;
+  const t = await tab();
+  if (!/^https:\/\/open\.spotify\.com\//.test(t?.url || "")) return;
+  $("spRow").style.display = "";
+  $("spLive").onclick = async () => {
+    const st = await chrome.runtime.sendMessage({ type: "liveStatus" }).catch(() => ({}));
+    if (!(st && st.on && st.tabId === t.id) && !(await toggleLive())) return;
+    chrome.tabs.create({ url: chrome.runtime.getURL("podcast.html#direct=" + t.id) });
+  };
 }
 
 async function probe(tabId) {

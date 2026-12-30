@@ -34,6 +34,8 @@
   rt { font-size: .45em; color: var(--mu); } .hidefuri rt { visibility: hidden; }
   #player { position: fixed; left: 0; right: 0; bottom: 0; background: #0f172a; border-top: 1px solid var(--line); padding: 10px 14px; display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
   #player audio { flex: 1; min-width: 240px; max-width: 520px; }
+  #direct { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 5; }
+  #interim { font-size: 17px; padding: 8px 8px 8px 74px; min-height: 40px; }
   #follow { position: fixed; right: 16px; bottom: 84px; }
   [hidden] { display: none !important; }
 </style></head>
@@ -51,7 +53,9 @@
   <div id="msg" class="muted"></div>
   <div class="ep" id="ep" hidden></div>
   <div id="status" hidden><select id="engine" title="Moteur de transcription"></select><button id="go"></button><progress id="bar" max="1" value="0"></progress><span class="muted" id="prog"></span></div>
+  <div id="direct" hidden><button id="spPlay" title="Lecture / pause (espace)">⏯</button><button id="spBack" title="−15 s">−15</button><button id="spStop">⏹ Arrêter l'écoute</button><span class="muted" id="spState"></span></div>
   <div id="lines"></div>
+  <div id="interim" class="muted"></div>
   <div id="list"></div>
 </main>
 <button id="follow" class="primary" hidden>↓ Revenir à la lecture</button>
